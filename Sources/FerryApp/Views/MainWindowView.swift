@@ -101,16 +101,6 @@ public struct MainWindowView: View {
         .ignoresSafeArea(.container, edges: .top)
         .tint(FerryTheme.accent)
         .ferryLocalized(lang)
-        .onChange(of: session.targetLanguage) { _, _ in
-            if hasSource {
-                session.translate()
-            }
-        }
-        .onChange(of: session.mode) { _, _ in
-            if hasSource {
-                session.translate()
-            }
-        }
         .onChange(of: hasSource) { wasNonEmpty, isNowNonEmpty in
             if wasNonEmpty && !isNowNonEmpty {
                 speechService.stop()
@@ -164,7 +154,7 @@ public struct MainWindowView: View {
                     .help(l10n.newTranslation)
                     .accessibilityLabel(l10n.newTranslation)
             }
-            ModePillStrip(selection: $session.mode)
+            ModePillStrip(selection: session.modeSelection)
             Spacer(minLength: 4)
             if !session.isComparing {
                 let help = split ? l10n.stacked : l10n.sideBySide
@@ -224,7 +214,7 @@ public struct MainWindowView: View {
             .buttonStyle(HoverIconButtonStyle(size: 30))
             .disabled(!hasResult || session.isTranslating)
             .help(l10n.swapMainTooltip)
-            LanguagePickerControl(selection: $session.targetLanguage)
+            LanguagePickerControl(selection: session.targetLanguageSelection)
                 .resolvedLabel(autoTargetLabel)
             Spacer(minLength: 2)
             ModelMenu(settingsStore: settingsStore, onOpenSettings: onOpenSettings)
@@ -727,7 +717,8 @@ public struct MainWindowView: View {
     }
 
     private func historyRow(_ record: TranslationRecord) -> some View {
-        let selected = session.mode == record.mode && session.sourceText == record.sourceText
+        let selected = session.mode == record.mode && session.resolvedLanguage == record.resolvedLanguage
+            && session.sourceText == record.sourceText
             && session.translatedText == record.translatedText
         return Button {
             session.loadRecord(record)

@@ -72,16 +72,6 @@ public struct MenuBarPopoverView: View {
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .tint(FerryTheme.accent)
         .ferryLocalized(lang)
-        .onChange(of: session.targetLanguage) { _, _ in
-            if hasSource {
-                session.translate()
-            }
-        }
-        .onChange(of: session.mode) { _, _ in
-            if hasSource {
-                session.translate()
-            }
-        }
         .onChange(of: hasSource) { wasNonEmpty, isNowNonEmpty in
             if wasNonEmpty && !isNowNonEmpty {
                 speechService.stop()
@@ -203,8 +193,8 @@ public struct MenuBarPopoverView: View {
 
     private var controlRow: some View {
         HStack(spacing: 6) {
-            ModePickerControl(selection: $session.mode, compact: true)
-            LanguagePickerControl(selection: $session.targetLanguage, compact: true)
+            ModePickerControl(selection: session.modeSelection, compact: true)
+            LanguagePickerControl(selection: session.targetLanguageSelection, compact: true)
 
             Spacer(minLength: 4)
 

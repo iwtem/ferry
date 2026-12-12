@@ -213,6 +213,22 @@ final class SubmitHandlingTextView: NSTextView {
     }
 }
 
+extension TranslatorSession {
+    // Only picker actions request a translation. Restoring a session also sets these properties.
+    var targetLanguageSelection: Binding<TargetLanguage> { selection(\.targetLanguage) }
+    var modeSelection: Binding<TranslationMode> { selection(\.mode) }
+
+    private func selection<Value: Equatable>(_ key: ReferenceWritableKeyPath<TranslatorSession, Value>) -> Binding<Value> {
+        Binding(get: { self[keyPath: key] }, set: { value in
+            guard self[keyPath: key] != value else { return }
+            self[keyPath: key] = value
+            if !self.sourceText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                self.translate()
+            }
+        })
+    }
+}
+
 public struct LanguagePickerControl: View {
     private var resolvedName: String?
 

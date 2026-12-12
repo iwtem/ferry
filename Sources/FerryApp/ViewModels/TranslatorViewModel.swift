@@ -391,7 +391,9 @@ public final class TranslatorSession {
     }
 
     public func loadRecord(_ record: TranslationRecord) {
-        cancel()
+        clearOutput()
+        isRecognizingOCR = false
+        isComparing = false
         sourceText = record.sourceText
         sourceFormat = record.sourceFormat
         showRawMarkdown = false
@@ -399,14 +401,7 @@ public final class TranslatorSession {
         targetLanguage = record.targetLanguage
         resolvedLanguage = record.resolvedLanguage
         mode = record.mode
-        errorMessage = nil
-        needsScreenRecordingPermission = false
-        needsAccessibilityPermission = false
-        isFromCache = false
         activeResultModel = ModelChoice(provider: record.provider, model: record.model)
-        comparisonText = ""
-        comparisonErrorMessage = nil
-        isComparisonFromCache = false
     }
 
     // MARK: - Internal Execution

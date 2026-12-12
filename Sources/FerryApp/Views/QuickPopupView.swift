@@ -70,9 +70,9 @@ public struct QuickPopupView: View {
                 FerryMark()
                     .padding(.trailing, 2)
 
-                ModePickerControl(selection: $session.mode, compact: true)
+                ModePickerControl(selection: session.modeSelection, compact: true)
 
-                LanguagePickerControl(selection: $session.targetLanguage, compact: true)
+                LanguagePickerControl(selection: session.targetLanguageSelection, compact: true)
 
                 if !session.mode.preservesSourceLanguage(for: session.targetLanguage)
                     && (!session.translatedText.isEmpty || session.isTranslating) {
@@ -444,16 +444,6 @@ public struct QuickPopupView: View {
         .tint(FerryTheme.accent)
         .ferryLocalized(lang)
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .onChange(of: session.targetLanguage) { _, _ in
-            if !session.sourceText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                session.translate()
-            }
-        }
-        .onChange(of: session.mode) { _, _ in
-            if !session.sourceText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                session.translate()
-            }
-        }
         .onChange(of: session.isComparing) { _, comparing in
             onHeightChange(comparing ? Self.compareHeight : Self.standardHeight)
         }

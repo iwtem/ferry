@@ -40,6 +40,10 @@ let package = Package(
             name: "FerryCoreTests",
             dependencies: ["FerryCore"],
             path: "Tests/FerryCoreTests"
+        ),
+        .testTarget(
+            name: "FerryAppTests",
+            dependencies: ["FerryApp", "FerryCore"]
         )
     ]
 )

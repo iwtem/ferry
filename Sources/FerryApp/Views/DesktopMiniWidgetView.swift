@@ -44,7 +44,7 @@ public struct DesktopMiniWidgetView: View {
             // Draggable top bar
             HStack(spacing: 6) {
                 FerryMark()
-                LanguagePickerControl(selection: $session.targetLanguage, compact: true)
+                LanguagePickerControl(selection: session.targetLanguageSelection, compact: true)
 
                 Spacer()
 
@@ -217,7 +217,7 @@ public struct DesktopMiniWidgetView: View {
 
             // Compact footer
             HStack(spacing: 6) {
-                ModePickerControl(selection: $session.mode, compact: true)
+                ModePickerControl(selection: session.modeSelection, compact: true)
 
                 Spacer()
 
@@ -230,16 +230,6 @@ public struct DesktopMiniWidgetView: View {
         .tint(FerryTheme.accent)
         .ferryLocalized(lang)
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .onChange(of: session.targetLanguage) { _, _ in
-            if hasSource {
-                session.translate()
-            }
-        }
-        .onChange(of: session.mode) { _, _ in
-            if hasSource {
-                session.translate()
-            }
-        }
         .onChange(of: hasSource) { wasNonEmpty, isNowNonEmpty in
             if wasNonEmpty && !isNowNonEmpty {
                 speechService.stop()
