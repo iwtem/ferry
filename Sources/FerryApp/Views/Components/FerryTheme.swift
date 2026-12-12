@@ -3,9 +3,9 @@ import FerryCore
 import SwiftUI
 
 enum FerryTheme {
-    static let accent = Color.adaptive(light: NSColor(hex: 0x087C79), dark: NSColor(hex: 0x66D4C6))
+    static let accent = Color.adaptive(light: NSColor(hex: 0x007587), dark: NSColor(hex: 0x51F2FD))
     static let accentText = accent
-    static let onAccent = Color.adaptive(light: .white, dark: NSColor(hex: 0x102D30))
+    static let onAccent = Color.adaptive(light: .white, dark: NSColor(hex: 0x02151C))
     static let chipFill = Stage.glassFill
 }
 

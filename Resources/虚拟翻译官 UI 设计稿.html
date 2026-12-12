@@ -1,0 +1,428 @@
+<!doctype html>
+<html lang="zh-Hans">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>虚拟翻译官 · Virtual Translator — macOS 界面设计稿</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101521;color:#f0f4ff;font:14px -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;-webkit-font-smoothing:antialiased}
+button,input,textarea,select{font:inherit;color:inherit;border:0;background:none;padding:0}
+button,select{cursor:pointer;white-space:nowrap}
+button{display:inline-flex;align-items:center;justify-content:center;gap:7px;border-radius:7px;min-height:28px;transition:background-color .14s,color .14s}
+button:focus-visible,select:focus-visible{outline:2px solid var(--accent,#78baff);outline-offset:2px}
+svg{display:block;flex-shrink:0}
+i{display:block}
+.flex,.line,.spaced,.modes,.brand,.traffic,.toolbar{display:flex;align-items:center}
+.spaced{justify-content:space-between}
+.grow{flex:1;min-width:0}
+.line{gap:8px}
+#sheet{min-height:100vh;display:grid;align-content:center;justify-items:center;padding:26px 0 50px;background:radial-gradient(ellipse at 4% 10%,#334669,transparent 55%),radial-gradient(ellipse at 100% 96%,#3b3868,transparent 52%),linear-gradient(145deg,#202b42,#121827 55%,#212943)}
+#sheet.light{background:radial-gradient(ellipse at 4% 10%,#d1efff,transparent 60%),linear-gradient(125deg,#a6bde4,#e3e6f6 70%,#cfcaef)}
+nav{width:min(1100px,94vw);margin-bottom:24px;gap:10px;color:#c5cee3;font-size:13px}
+nav .line{gap:3px}
+nav button{padding:0 13px;height:33px;gap:6px}
+nav button:hover{background:#ffffff12}
+nav .active{background:#ffffff24;color:white;box-shadow:inset 0 0 0 1px #ffffff13}
+nav .end{font:11px ui-monospace,monospace;letter-spacing:1.3px;gap:14px}
+nav .end button{padding:0 8px}
+.light nav{color:#435271}
+.light nav .active,.light nav button:hover{background:#ffffff9e;color:#151d36}
+#viewport{position:relative;width:min(1100px,94vw);height:692px}
+#scene{position:absolute;width:1100px;height:692px;transform-origin:top left;display:grid;place-items:center}
+#app{
+ --bg:#141720;--side:#10121c;--card:#1b1e2a;--card2:#1b2132;--ink:#f0f3fd;--text:#e3e8f6;--soft:#a4adc3;--muted:#858fa8;
+ --stroke:#ffffff15;--border:#ffffff19;--hover:#ffffff0d;--raised:#ffffff09;--accent:#93acff;--cyan:#62dfec;--select:#718dff1e;
+ --primary:linear-gradient(110deg,#497cf4,#7263ed);--surface:linear-gradient(110deg,#213447,#262340);
+ --result:linear-gradient(125deg,#5dd6f45c,#728dfa50 50%,#af89ff48);--shadow:0 35px 65px -25px #000b,0 7px 24px #090b1930;
+ color:var(--ink);background:var(--bg);box-shadow:var(--shadow),0 0 0 1px #0005;border:1px solid #ffffff35;border-radius:19px;overflow:hidden;display:flex;position:relative;z-index:1}
+.light #app{--bg:#f7f9fd;--side:#e9eef9;--card:#fff;--card2:#f0f5ff;--ink:#152140;--text:#243252;--soft:#50617e;--muted:#667796;
+ --stroke:#1f38741b;--border:#273e7420;--hover:#1d3c8d0a;--raised:#fff9;--accent:#385cce;--cyan:#06788d;--select:#506ff218;
+ --surface:linear-gradient(110deg,#d8ecff,#e2e3ff);--result:linear-gradient(125deg,#87cbd9,#a7bafa 60%,#c9b2ec);--shadow:0 28px 55px -25px #26385e66,0 5px 28px #31457212;border-color:white}
+#app button{color:var(--soft)}
+#app button:hover{background-color:var(--hover);color:var(--ink)}
+#app button.on{color:var(--accent);background:var(--select)}
+#app button.solid{background:var(--primary);color:#fff;padding:0 17px;height:36px;font-weight:550;box-shadow:0 2px 10px #4264ff20,inset 0 1px 0 #ffffff32;border-radius:9px;gap:10px}
+#app button.solid:hover{filter:brightness(1.1)}
+#app button.outline{color:var(--text);background:var(--raised);padding:0 12px;height:33px;border:1px solid var(--border);border-radius:8px;font-size:13px}
+#app button.outline:hover{background:var(--hover)}
+.icon{width:31px;height:31px;flex-shrink:0}
+.sep{height:16px;width:1px;background:var(--border);margin:0 6px}
+.muted{color:var(--muted);font-size:12px}
+.key{font:12px -apple-system,sans-serif;letter-spacing:1px;opacity:.77}
+.main{width:1100px;height:692px}
+aside{width:246px;position:relative;isolation:isolate;background:var(--side);border-right:1px solid var(--stroke);padding:0 15px;flex-shrink:0}
+.traffic{height:55px;gap:8px;padding:0 6px}
+.traffic i{background:#ff5e58;border-radius:50%;width:12px;height:12px;box-shadow:inset 0 0 0 .5px #0002}
+.traffic i:nth-child(2){background:#ffbd44}
+.traffic i:nth-child(3){background:#29c840}
+.brand{gap:11px;margin:9px 6px 23px;font-size:18px;font-weight:630;letter-spacing:.5px}
+.brand small{display:block;text-transform:uppercase;font:9.5px -apple-system,sans-serif;letter-spacing:1.45px;color:var(--muted);margin-top:4px}
+#app .new{background:var(--surface);color:var(--text);width:100%;height:39px;padding:0 12px;justify-content:flex-start;gap:9px;font-weight:530;border-radius:10px;box-shadow:inset 0 0 0 1px #7f9aff33}
+#app .new:hover{filter:brightness(1.12)}
+.new svg{color:var(--accent)}
+.new .key{margin-left:auto;color:var(--soft)}
+.group{padding:0 9px;margin:15px 0 5px;height:24px}
+.group .icon{height:24px;min-height:24px;width:24px}
+#app .record{display:block;text-align:left;padding:8px 11px;width:100%;border-radius:10px;line-height:20px;color:var(--text);font-size:13px;margin:2px 0}
+.record span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.record .sub{font-size:12px;color:var(--muted);margin-top:2px}
+#app .record.on{background:var(--select);color:var(--accent);box-shadow:inset 0 0 0 1px #8295ff24}
+.record.on .sub{color:var(--soft)}
+.holo{position:absolute;bottom:0;left:0;width:100%;height:150px;z-index:-1;pointer-events:none}
+.light .holo{opacity:.8;filter:saturate(150%)}
+main{display:flex;flex-direction:column;min-width:0;flex:1}
+.toolbar{height:62px;border-bottom:1px solid var(--stroke);padding:0 19px 0 24px;gap:5px}
+.modes{height:100%;gap:17px}
+#app .modes button{height:100%;padding:0 6px;border-radius:0;position:relative;gap:7px;font-weight:510}
+#app .modes button.on{background:none;color:var(--accent)}
+.modes .on:after{content:"";position:absolute;bottom:-1px;height:2.5px;left:0;right:0;background:linear-gradient(100deg,#61d7f7,#8476ff);border-radius:3px;box-shadow:0 -2px 12px #60aaff48}
+.languages{padding:0 26px;height:72px;gap:11px}
+.languages .from{gap:10px;font-size:15px;font-weight:550}
+.languages .from small{font-weight:400;font-size:12px;color:var(--muted)}
+#app .pick{color:var(--text);position:relative;padding:0 5px;font-weight:540;font-size:15px}
+.pick select{position:absolute;inset:0;width:100%;opacity:0}
+#app .model{font:13px -apple-system,sans-serif;color:var(--text);height:32px;padding:0 10px;border-radius:8px;background:var(--raised);border:1px solid var(--stroke);gap:9px}
+.model svg:first-child{color:var(--accent)}
+#app .model:hover{background-color:var(--hover)}
+.work{display:grid;grid-template-rows:1fr 1.06fr;grid-template-columns:minmax(0,1fr);gap:16px;padding:0 20px 20px;flex:1;min-height:0}
+.work.split{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:1fr}
+.panel{border:1px solid var(--border);background:var(--card);border-radius:15px;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.panel.result{background:linear-gradient(var(--card2),var(--card2)) padding-box,var(--result) border-box;border-color:transparent}
+.label{padding:0 16px 0 22px;height:54px;gap:5px;font-size:13px;flex-shrink:0}
+.label strong{font-weight:560;gap:8px;color:var(--soft);font-size:14px}
+.result strong{color:var(--cyan)}
+#app .action{padding:0 8px;font-size:13px}
+.copytext,.source{flex:1;min-height:0;overflow:auto;margin:0;padding:1px 22px 0;line-height:1.65;font-size:19px;color:var(--text);white-space:pre-wrap;overflow-wrap:anywhere;outline:none;resize:none;width:100%}
+.copytext{font-size:19px;line-height:1.85;color:var(--ink);letter-spacing:.28px;text-wrap:balance}
+.source::placeholder{color:var(--muted)}
+.foot{padding:10px 18px 16px;gap:5px;min-height:62px}
+.foot .muted{margin-right:9px}
+.foot .meta{font-size:12px;color:var(--muted);margin-left:6px;gap:7px}
+.foot .meta svg{color:var(--cyan)}
+.answers{display:flex;min-height:0;flex:1}
+.answer{display:flex;flex-direction:column;min-width:0;flex:1}
+.answer+.answer{border-left:1px solid var(--border)}
+.compare .copytext{font-size:16px;line-height:1.65}
+.compare .foot{min-height:50px;padding:8px 13px 11px}
+.tag{color:var(--accent);font-size:13px;font-weight:540;padding:0 22px 6px}
+#toast{position:absolute;bottom:28px;left:50%;transform:translate(-50%,0);font-size:13px;color:white;padding:9px 16px;background:#29344a;border:1px solid #ffffff21;box-shadow:0 3px 18px #0003;border-radius:10px;z-index:8;pointer-events:none}
+#toast:empty{display:none}
+.settings{width:910px;height:626px}
+.settings aside{width:246px}
+#app .pane{width:100%;padding:0 14px;justify-content:start;gap:11px;margin-bottom:4px;height:39px}
+.prefs{padding:22px 33px;gap:14px;overflow:auto}
+h2,h3,p{margin:0}
+h2{font-size:20px;font-weight:600}
+h3{color:var(--soft);font-size:13px;font-weight:510;margin-top:8px}
+.box{border:1px solid var(--border);border-radius:13px;background:var(--card);padding:0 16px}
+.row{min-height:52px;gap:10px}
+.row+.row{border-top:1px solid var(--stroke)}
+.row small{margin-top:4px;display:block}
+.switch{width:34px;min-height:20px;height:20px;border-radius:12px;padding:0 3px;background:var(--border);justify-content:start}
+.switch i{width:15px;height:15px;background:white;box-shadow:0 1px 3px #0003;border-radius:50%}
+#app .switch.on{background:var(--primary);justify-content:end}
+.segment{gap:3px;background:var(--hover);padding:3px;border-radius:9px}
+.segment button{font-size:13px;padding:0 14px}
+#app .segment .on{background:var(--card);color:var(--text);box-shadow:0 1px 3px #0003}
+kbd{background:var(--raised);border:1px solid var(--border);border-radius:5px;padding:4px 9px;font:13px -apple-system,sans-serif;color:var(--soft)}
+.compact{width:465px;flex-direction:column;padding:0 12px 12px}
+#app.quick{width:440px}
+#app.mini{width:356px}
+.compact .toolbar{height:56px;padding:0 1px 0 5px;gap:3px}
+.compact .languages{padding:0 3px;height:48px;gap:5px}
+.compact .languages .from,.compact .pick{font-size:13px!important}
+.compact .work{display:flex;flex-direction:column;padding:0;gap:10px}
+.compact .source,.compact .copytext{font-size:15px;line-height:1.63;padding:13px 14px 0;min-height:95px}
+.compact .copytext{padding-top:0;min-height:72px;flex:auto}
+.compact .foot{padding:5px 9px 9px;min-height:46px}
+.compact .label{height:42px;padding:0 10px 0 14px}
+.compact .panel{border-radius:11px}
+.compact .label strong{font-size:13px}
+#app.compact .solid,#app.compact .outline{height:30px;padding:0 11px;font-size:13px}
+#app .quote{color:var(--soft);padding:0 5px 11px;line-height:1.55;font-size:14px;display:flex;text-align:left;white-space:normal}
+.quote span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.quote.open span{-webkit-line-clamp:unset}
+#app.mini .source{min-height:117px}
+.compact .model{margin-left:6px}
+@media(max-width:740px){
+ #sheet{padding:16px 0;align-content:start}
+ nav{flex-wrap:wrap;margin-bottom:15px;font-size:12px}
+ nav .line{flex-wrap:wrap}
+ nav button{padding:0 7px;gap:4px}
+ nav .end span{display:none}
+ nav .end{gap:3px;align-self:start}
+ nav .line:first-child {flex:1}
+ nav .line:first-child svg{display:none}
+ #viewport{overflow:auto;height:auto}
+}
+</style>
+<div id="sheet">
+<nav class="spaced" aria-label="设计稿预览"></nav>
+<div id="viewport"><div id="scene"><div id="app"></div></div></div>
+</div>
+<script>
+const $ = s => document.querySelector(s)
+const paths={
+ panel:'M4 4h16q2 0 2 2v12q0 2-2 2H4q-2 0-2-2V6q0-2 2-2M9 4v16',
+ window:'M4 4h16q2 0 2 2v12q0 2-2 2H4q-2 0-2-2V6q0-2 2-2M2 9h20',
+ float:'M8 3H5q-2 0-2 2v3m13-5h3q2 0 2 2v3M3 16v3q0 2 2 2h3m8 0h3q2 0 2-2v-3M7 10h10M7 14h6',
+ mini:'M20 9V6q0-2-2-2H4q-2 0-2 2v11q0 2 2 2h5M12 12h10v8H12z',
+ settings:'M9.5 4 10 2h4l.5 2 2.5 1.5 2.2-.6 2 3.5-1.6 1.7v3.8l1.6 1.7-2 3.5-2.2-.6-2.5 1.5-.5 2h-4l-.5-2L7 18.5l-2.2.6-2-3.5 1.6-1.7v-3.8L2.8 8.4l2-3.5 2.2.6zM15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0',
+ moon:'M21 13A9 9 0 0 1 11 3a9.2 9.2 0 1 0 10 10z',
+ sun:'M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5',
+ plus:'M12 4v16M4 12h16',down:'m6 9 6 6 6-6',x:'M6 6l12 12M6 18 18 6',
+ clock:'M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v5l3 2',
+ lang:'M2 6h12M8 3v3m3 0q-1 8-8 11M5 9q2 4 6 6m1 6 5-12 5 12m-8-4h6',
+ pen:'m3 17 11-11 4 4L7 21H3zM12 8l4 4M19 2v5m-2.5-2.5h5M6 3v6M3 6h6',
+ check:'m2 15 5-12 5 12m-8-4h6m1 7 3 3 8-10',
+ bag:'M4 7h16q2 0 2 2v9q0 2-2 2H4q-2 0-2-2V9q0-2 2-2M8 7V4h8v3m-14 5q10 4 20 0m-10 1v3',
+ cap:'m2 9 10-5 10 5-10 5zM6 11v6q6 5 12 0v-6m4-2v7',
+ cols:'M4 4h16q2 0 2 2v12q0 2-2 2H4q-2 0-2-2V6q0-2 2-2M12 4v16',
+ rows:'M4 4h16q2 0 2 2v12q0 2-2 2H4q-2 0-2-2V6q0-2 2-2M2 12h20',
+ scan:'M8 3H5q-2 0-2 2v3m13-5h3q2 0 2 2v3M3 16v3q0 2 2 2h3m8 0h3q2 0 2-2v-3M8 9V8h8v1m-4 0v7m-2 0h4',
+ swap:'M3 8h17l-4-4M21 16H4l4 4',
+ layers:'m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5',
+ volume:'M3 9h4l5-4v14l-5-4H3zM16 9q3 3 0 6M19 6q6 6 0 12',
+ paste:'M9 5H6q-2 0-2 2v13q0 1 2 1h12q2 0 2-2V7q0-2-2-2h-3M9 3h6v4H9zM8 12h8m-8 4h6',
+ copy:'M10 9h9q2 0 2 2v8q0 2-2 2h-9q-2 0-2-2v-8q0-2 2-2M5 15q-2 0-2-2V5q0-2 2-2h8q2 0 2 2v1',
+ wave:'M2 11v2M6 7v10M10 3v18m4-14v10m4-8v6m4-4v2',
+ refresh:'M20.5 10A8.5 8.5 0 1 0 20 16m.5-12v6h-6',
+ bolt:'M14 2 4 14h7l-1 8 10-12h-7z',expand:'M15 4h5v5M4 15v5h5M20 4l-6 6M4 20l6-6',
+ pin:'m14 3 7 7-3 1-4 4v4l-9-9h4l4-4zM9 15l-6 6',
+ back:'M20 12H4l6-6m-6 6 6 6',
+ keyboard:'M3 5h18q1 0 1 1v12q0 1-1 1H3q-1 0-1-1V6q0-1 1-1M6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12h.1M10 12h.1M14 12h.1M18 12h.1M8 15h8',
+ type:'M4 8V5h16v3m-8-3v14m-3 0h6',replace:'M3 7h13l-4-4m4 4-4 4M21 10v7q0 2-2 2H4m4-4-4 4 4 4',
+ search:'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0m-2 5 6 6'
+}
+const icon=(name,size=17)=>`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="${paths[name]}"/></svg>`
+const btn=(doIt,inner,cls='',tip='')=>`<button type="button" data-act="${doIt}" class="${cls}" ${tip?'title="'+tip+'" aria-label="'+tip+'"':''}>${inner}</button>`
+const ib=(action,name,tip,on=false)=>btn(action,icon(name),'icon'+(on?' on':''),tip)
+const space='<div class="grow"></div>',sep='<i class="sep"></i>'
+function avatar(n=45){
+return `<svg width="${n}" height="${n}" viewBox="0 0 100 100" role="img" aria-label="虚拟翻译官">
+<defs>
+<linearGradient id="tile" x2=".83" y2="1"><stop stop-color="#85f6ff"/><stop offset=".32" stop-color="#438cfb"/><stop offset=".65" stop-color="#5157e8"/><stop offset="1" stop-color="#9566ff"/></linearGradient>
+<radialGradient id="head" cx=".35" cy=".2" r=".85"><stop stop-color="white"/><stop offset=".54" stop-color="#edf8ff"/><stop offset=".85" stop-color="#c3d6ff"/><stop offset="1" stop-color="#967de6"/></radialGradient>
+<linearGradient id="visor" x2=".2" y2="1"><stop stop-color="#314886"/><stop offset=".5" stop-color="#131a43"/><stop offset="1" stop-color="#1c2356"/></linearGradient>
+</defs>
+<rect x="1" y="1" width="98" height="98" rx="25" fill="url(#tile)" stroke="#bbdfff" stroke-opacity=".55"/>
+<path d="M49 31q-1-12 11-15" stroke="#d6fbff" fill="none" stroke-width="4" stroke-linecap="round"/>
+<circle cx="62" cy="15" r="5.3" fill="#b8ffff"/>
+<rect x="9" y="46" width="82" height="25" rx="10" fill="#283c9b"/>
+<rect x="7" y="47" width="86" height="20" rx="9" fill="url(#head)"/>
+<path d="M16 56q0-30 34-30t34 30q0 28-34 28T16 56" fill="#18258b" opacity=".52" transform="translate(0 3)"/>
+<path d="M16 56q0-30 34-30t34 30q0 26-34 26T16 56" fill="url(#head)"/>
+<rect x="22" y="39" width="56" height="34" rx="16" fill="url(#visor)" stroke="#94affb" stroke-width="2"/>
+<path d="M37 52v8m26-8v8" stroke="#61f6ff" stroke-width="6.5" stroke-linecap="round"/>
+<path d="M46 61q4 5 8 0" stroke="#b6fbff" fill="none" stroke-width="2.8" stroke-linecap="round"/>
+</svg>`
+}
+function landscape(){
+ let lines='',stars=''
+ for(let i=0;i<42;i++){
+   const t=i/41
+   lines+=`<path opacity="${.75-.47*t}" d="M-12 ${42+89*t} C40 ${5+152*t} 74 ${126-20*t} 122 ${79+30*t} S200 ${30+124*t} 260 ${72-41*t}"/>`
+ }
+ for(let i=0;i<35;i++){
+   const t=i/34
+   lines+=`<path opacity="${.44-.27*t}" d="M-8 ${83+36*t} C55 ${117-47*t} 79 ${27+85*t} 138 ${70+52*t} S203 ${126-119*t} 268 ${58+39*t}"/>`
+ }
+ for(let i=1;i<=90;i++) stars+=`<circle cx="${(i*37.61)%246}" cy="${(i*i*7.92)%143}" r="${i%11===0?1.35:.65}" opacity="${.12+(i%4)*.17}"/>`
+ return `<svg class="holo" viewBox="0 0 246 160" preserveAspectRatio="none" aria-hidden="true"><defs>
+ <linearGradient id="spectrum"><stop stop-color="#38adff"/><stop offset=".29" stop-color="#52ebff"/><stop offset=".52" stop-color="#4683ff"/><stop offset=".72" stop-color="#8767ff"/><stop offset="1" stop-color="#db8bff"/></linearGradient>
+ <radialGradient id="glow"><stop stop-color="#395bef" stop-opacity=".38"/><stop offset="1" stop-color="#4886fa" stop-opacity="0"/></radialGradient>
+ </defs><ellipse cx="130" cy="91" rx="220" ry="89" fill="url(#glow)"/><g fill="url(#spectrum)">${stars}</g><g stroke="url(#spectrum)" stroke-width=".78" fill="none">${lines}</g></svg>`
+}
+const pages=['主窗口','菜单栏快译','划词浮窗','桌面小窗','设置'],symbols=['panel','window','float','mini','settings']
+const modes=['翻译','润色','纠错','职场','学术'],tools=['lang','pen','check','bag','cap']
+const records=[
+ ['The best interfaces feel almost invisible. They give you exactly what you need, right where you’re working, and get out of the way when you’re done.','最好的界面几乎让人察觉不到它的存在。你需要的功能就在手边，操作一结束，界面便悄然隐去。','好的界面几乎是隐形的。它在你手边提供所需的一切，等你完成操作，就不再打扰你。'],
+ ['Context-aware translation','上下文感知翻译','结合语境的翻译'],
+ ['Could you take a look at the latest build before we ship it tomorrow?','明天发布前，能帮忙看看最新的构建版本吗？','能否在明天上线前帮忙检查一下最新版本？'],
+ ['The update is ready to install. Restart the app to apply the changes.','更新已准备就绪。请重启应用以使更改生效。','更新已就绪，重启应用即可完成安装。'],
+ ['A small change in perspective can make a big difference.','稍微换个角度，可能就会大不一样。','视角稍有变化，结果就可能截然不同。']
+]
+const samples=[
+ records[0],
+ ['Please tell me if you have any questions about this design.','Please let me know if you have any questions about the design.','I’m happy to answer any questions you have about the design.'],
+ ['Each of the new features are available on macOS.','Each of the new features is available on macOS.','All the new features are available on macOS.'],
+ ['I wanted to ask if you might have time to review the updated design and share your thoughts by Friday.','Could you review the updated design and send feedback by Friday?','Please share your feedback on the revised design by Friday.'],
+ ['We looked at how the design changes affected the time it took people to finish the task.','We examined how design changes affected task completion time.','We assessed the impact of design modifications on task completion time.']
+]
+const japanese=[
+ ['優れたインターフェースは、ほとんど存在を感じさせません。必要な機能を手元に届け、作業が終わると静かに姿を消します。','理想のインターフェースは目立ちません。必要な機能だけをその場で提供し、用が済めばそっと姿を消します。'],
+ ['文脈を考慮した翻訳','文脈に応じた翻訳'],
+ ['明日のリリース前に最新ビルドを確認してもらえますか？','明日公開する前に、最新版に目を通していただけますか？'],
+ ['アップデートの準備ができました。アプリを再起動して変更を適用してください。','更新を適用するにはアプリを再起動してください。'],
+ ['視点を少し変えるだけで、大きな違いが生まれます。','見方を少し変えると、結果は大きく変わります。']
+]
+const models=['DeepSeek Chat','Qwen Plus','DeepSeek Reasoner']
+const langs=['简体中文','英语','日语']
+let page=0,mode=0,record=0,pane=0,model=0,side=true,split=false,compare=false,pin=false,light=false,reverse=false,lang=0
+let source,answer,alt,timeout
+function loadExample(){
+ const [a,b,c]=mode?samples[mode]:records[record]||['','','']
+ source=reverse?b:a;answer=reverse?a:b;alt=reverse?a:c;lang=reverse||mode?1:0
+}
+loadExample()
+const escapeText=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+const panes=['模型服务','快捷键','通用设置']
+function sidebar(settings=false){
+ const item=(r,i)=>btn('record'+i,`<span>${r[0]}</span><span class="sub">${r[1]}</span>`,'record'+(i===record&&!mode?' on':''),r[0])
+ return `<aside><div class="traffic"><i></i><i></i><i></i>${space}${settings?'':ib('sidebar','panel','收起侧栏')}</div>
+ <div class="brand">${avatar()}<div>虚拟翻译官<small>Virtual Translator</small></div></div>
+ ${settings?panes.map((p,i)=>btn('pane'+i,icon(['layers','keyboard','settings'][i])+p,'pane'+(i===pane?' on':''))).join(''):
+ btn('new',icon('plus')+'新建翻译<span class="key">⌘N</span>','new')+
+ '<div class="group spaced muted">今天'+icon('clock',14)+'</div>'+records.slice(0,3).map(item).join('')+
+ '<div class="group flex muted">昨天</div>'+records.slice(3).map((r,i)=>item(r,i+3)).join('')}
+ ${landscape()}</aside>`
+}
+function bar(){
+ return `<div class="toolbar">${side?'':'<div class="traffic"><i></i><i></i><i></i></div>'+ib('sidebar','panel','显示侧栏')+ib('new','plus','新建翻译')}
+ <div class="modes">${modes.map((m,i)=>btn('mode'+i,icon(tools[i],18)+m,i===mode?'on':'')).join('')}</div>${space}
+ ${compare?'':ib('split',split?'rows':'cols',split?'上下排列':'左右双栏',split)+sep}
+ ${ib('scan','scan','截图翻译')}${ib('page3','mini','桌面小窗')}${ib('page4','settings','设置')}</div>`
+}
+function pick(action,list,index,desc,cls='',glyph=''){
+ return `<label class="pick line ${cls}">${glyph}${list[index]}${icon('down',14)}<select aria-label="${desc}" data-pick="${action}">${list.map((v,i)=>`<option ${i===index?'selected':''}>${v}</option>`).join('')}</select></label>`
+}
+const modelPick=()=>pick('model',models,model,'翻译模型','model',icon('layers',16))
+function languages(){
+ const from=source?(/[ぁ-んァ-ン]/.test(source)?'日语':/[\u4e00-\u9fff]/.test(source)?'简体中文':'英语'):'自动检测'
+ return `<div class="languages flex"><div class="from line">${from}${source&&!page?'<small>自动检测</small>':''}</div>
+ ${ib('swap','swap','交换原文和译文')}${pick('lang',langs,lang,'目标语言')}${space}
+ ${page?pick('mode',modes,mode,'翻译模式','',icon(tools[mode],15)):modelPick()}</div>`
+}
+function input(){
+ return `<section class="panel">${page?'':`<div class="label flex"><strong class="line">${icon('type',16)}原文</strong>${space}${ib('clear','x','清空')}</div>`}
+ <textarea class="source" spellcheck="false" aria-label="原文" placeholder="输入或粘贴要处理的文本…">${escapeText(source)}</textarea>
+ <div class="foot flex">${ib('read','volume','朗读原文')}${ib('paste','paste','粘贴示例')}${page?ib('clear','x','清空'):ib('copySource','copy','复制原文')}${space}
+ <span class="muted count">${source.length} 字符</span>${btn('go',modes[mode]+'<span class="key">'+(page?'↵':'⌘ ↵')+'</span>','solid')}</div></section>`
+}
+function output(other){
+ const content=other?alt:answer
+ return `<div class="answer">${compare?'<div class="tag">'+models[other?(model+1)%models.length:model]+'</div>':''}
+ <div class="copytext">${content?escapeText(content):'<span style="color:var(--muted)">等待'+modes[mode]+'…</span>'}</div>
+ <div class="foot flex">${answer&&!compare&&page!==3?'<span class="line meta">'+icon('bolt',14)+(page?models[model]:'已缓存')+'</span>':''}
+ ${space}${ib('speak','volume','朗读结果')}${btn(other?'copyAlt':'copy',icon('copy',15)+'复制','outline')}
+ ${compare?btn(other?'useAlt':'use','采用','action on'):''}
+ ${page===2?btn('replace',icon('replace',14)+'替换原文','solid'):''}</div></div>`
+}
+function result(){
+ return `<section class="panel result${compare?' compare':''}"><div class="label flex"><strong class="line">${icon('wave',18)}${mode?modes[mode]+'结果':'译文'}</strong>${space}
+ ${!page&&answer?btn('compare',icon('cols',15)+(compare?'结束对比':'双模型对比'),'action'+(compare?' on':''))+sep:''}
+ ${ib('go','refresh','重新生成')}</div>
+ <div class="answers">${output(false)}${compare?output(true):''}</div></section>`
+}
+function workspace(){
+ return languages()+'<div class="work'+(split&&!compare&&!page?' split':'')+'">'+(page===2?btn('expandQuote','<span>'+escapeText(source||'选中文字后显示原文')+'</span>','quote','展开原文'):input())+result()+'</div>'
+}
+function compact(){
+ const menu=page===1
+ return `<div class="toolbar">${avatar(29)}${page===3?'<b style="margin-left:5px;font-size:13px">虚拟翻译官</b>':modelPick()}${space}
+ ${menu?ib('scan','scan','截图翻译')+ib('page3','mini','桌面小窗'):ib('pin','pin','置顶',pin)}
+ ${ib('page0','expand','打开主窗口')}${menu?ib('page4','settings','设置'):ib('page0','x','关闭')}</div>${workspace()}`
+}
+const prefs={format:true,cache:true,login:false,double:true,ocr:true,replace:true}
+function settings(){
+ const row=(name,ctrl,note='')=>`<div class="row spaced"><div>${name}${note?`<small class="muted">${note}</small>`:''}</div>${ctrl}</div>`
+ const group=(name,rows)=>'<h3>'+name+'</h3><div class="box">'+rows+'</div>'
+ const toggle=k=>btn('toggle-'+k,'<i></i>','switch'+(prefs[k]?' on':''),prefs[k]?'关闭':'开启')
+ const key=k=>'<kbd>'+k+'</kbd>'
+ const general=group('外观与语言',row('外观','<div class="flex segment">'+btn('dark','深色',light?'':'on')+btn('light','浅色',light?'on':'')+'</div>')+row('界面语言','简体中文')+row('登录时启动',toggle('login')))+group('翻译',row('默认目标语言','自动')+row('保留原文格式',toggle('format'),'保留标题、列表、链接和代码块')+row('本地翻译缓存',toggle('cache'),'再次翻译相同文本时直接使用已保存的结果'))
+ const keys=group('窗口',row('菜单栏快译',key('⌥ Space'))+row('主窗口',key('⌥ ⇧ F')))+group('划词与截图',row('双击 ⌘C 翻译',toggle('double'))+row('划词翻译与替换',toggle('replace'),'⌥ ⇧ R')+row('截图翻译',toggle('ocr'),'⌥ ⇧ S'))+group('系统权限',row('辅助功能与屏幕录制','<span style="color:var(--cyan)">已授权</span>'))
+ const provider=group('当前模型',row('翻译模型',modelPick())+row('对比模型',models[(model+1)%models.length]))+group('模型服务',row('DeepSeek','<span style="color:var(--cyan)">已配置</span>')+row('阿里百炼','<span style="color:var(--cyan)">已配置</span>')+row('自定义 OpenAI 兼容服务',btn('configure',icon('plus',15)+'添加','outline')))+group('连接',row('API 密钥','••••••••••••••••')+row('服务状态',btn('test','测试连接','outline')))
+ return sidebar(true)+`<main class="prefs"><div class="spaced"><h2>${panes[pane]}</h2>${btn('page0',icon('back',15)+'返回翻译','outline')}</div>${[provider,keys,general][pane]}</main>`
+}
+
+function resize(){
+ const v=$('#viewport'),s=$('#scene'),a=$('#app')
+ const width=v.clientWidth
+ const scale=Math.min(1,width/(width<720?a.offsetWidth:1100))
+ const height=width<720?a.offsetHeight:692
+ s.style.width=(width<720?Math.max(width,a.offsetWidth):1100)+'px'
+ s.style.height=height+'px'
+ s.style.transform='scale('+scale+')'
+ v.style.height=Math.ceil(height*scale)+'px'
+}
+function render(){
+ $('#sheet').className=light?'light':''
+ $('nav').innerHTML='<div class="line">'+pages.map((p,i)=>btn('page'+i,icon(symbols[i],15)+p,i===page?'active':'')).join('')+'</div><div class="line end"><span>UI CONCEPT &nbsp; / &nbsp; 01</span>'+ib('theme',light?'moon':'sun',light?'切换深色':'切换浅色')+'</div>'
+ const app=$('#app')
+ app.className=['main','compact','compact quick','compact mini','settings'][page]
+ app.innerHTML=(page===0?(side?sidebar():'')+'<main>'+bar()+workspace()+'</main>':page===4?settings():compact())+'<div id="toast" role="status"></div>'
+ resize()
+}
+function toast(message){
+ clearTimeout(timeout)
+ $('#toast').textContent=message
+ timeout=setTimeout(()=>$('#toast').textContent='',1800)
+}
+function run(){
+ if(!mode&&lang===2&&record>=0&&source===records[record][0]){[answer,alt]=japanese[record];render();return toast('已更新示例结果')}
+ const r=[...records,...samples.slice(1)].find(row=>row[0]===source||row[1]===source)
+ if(!source){$('.source')?.focus();return}
+ if(!r){toast('设计稿仅演示示例文本');return}
+ const rev=r[1]===source
+ answer=rev?r[0]:r[1];alt=rev?r[0]:r[2]
+ render();toast('已更新示例结果')
+}
+function chooseMode(i){
+ mode=i;reverse=false;record=0;loadExample();render()
+}
+document.addEventListener('input',e=>{
+ if(!e.target.matches('.source'))return
+ source=e.target.value
+ $('.count').textContent=source.length+' 字符'
+})
+document.addEventListener('change',e=>{
+ const k=e.target.dataset.pick,i=e.target.selectedIndex
+ if(k==='mode')return chooseMode(i)
+ if(k==='model')model=i
+ if(k==='lang'){
+  lang=i
+  if(!mode&&record>=0&&i===2){[answer,alt]=japanese[record]}
+  else if(!mode&&record>=0){answer=records[record][i===0?1:0];alt=records[record][i===0?2:0]}
+ }
+ render()
+})
+document.addEventListener('click',async e=>{
+ const k=e.target.closest('[data-act]')?.dataset.act
+ if(!k)return
+ const i=Number(k.slice(-1))
+ if(k.startsWith('page')){page=i;compare=false}
+ else if(k.startsWith('pane'))pane=i
+ else if(k.startsWith('record')){record=i;mode=0;reverse=false;loadExample()}
+ else if(k.startsWith('mode'))return chooseMode(i)
+ else if(k.startsWith('toggle-'))prefs[k.slice(7)]=!prefs[k.slice(7)]
+ else switch(k){
+ case 'theme':light=!light;break
+ case 'dark':light=false;break
+ case 'light':light=true;break
+ case 'sidebar':side=!side;break
+ case 'compare':compare=!compare;break
+ case 'useAlt':[answer,alt]=[alt,answer];model=(model+1)%models.length;compare=false;break
+ case 'use':compare=false;break
+ case 'split':split=!split;break
+ case 'pin':pin=!pin;break
+ case 'swap':if(!answer)return;[source,answer]=[answer,source];alt=answer;reverse=!reverse;lang=/[\u4e00-\u9fff]/.test(answer)?0:1;break
+ case 'clear':case 'new':record=-1;mode=0;compare=false;reverse=false;loadExample();render();$('.source')?.focus();return
+ case 'paste':case 'scan':record=k==='scan'?3:0;mode=0;reverse=false;loadExample();render();toast(k==='scan'?'已载入截图识别示例':'已粘贴示例');return
+ case 'go':return run()
+ case 'expandQuote':$('.quote').classList.toggle('open');return
+ case 'copy':case 'copyAlt':case 'copySource':
+  try{await navigator.clipboard.writeText(k==='copySource'?source:k==='copyAlt'?alt:answer);toast('已复制')}
+  catch{toast('当前预览无法访问剪贴板')}return
+ case 'replace':source=answer;render();return toast('已替换示例原文')
+ case 'speak':case 'read':return toast('设计稿不播放语音')
+ case 'test':case 'configure':return toast('设计稿不连接模型服务')
+ }
+ render()
+})
+document.addEventListener('keydown',e=>{
+ if(e.key==='Enter'&&e.target.matches('.source')&&(e.metaKey||page&&!e.shiftKey)){e.preventDefault();run()}
+})
+window.addEventListener('resize',resize)
+render()
+</script>
+</html>

@@ -66,24 +66,27 @@ public struct MainWindowView: View {
         !session.comparisonText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+    @ViewState private var highlight = true
     private var lang: ResolvedAppLanguage { settingsStore.resolvedLanguage }
     private var l10n: L10n { L10n(lang) }
 
     public var body: some View {
         HStack(spacing: 0) {
             if uiState.showHistory {
-                historySidebar
-                    .frame(width: 214)
+                GeometryReader { proxy in
+                    historySidebar(small: proxy.size.height < 585)
+                }
+                    .frame(width: 244)
                 Rectangle().fill(Stage.hairline).frame(width: 1)
             }
 
             VStack(spacing: 0) {
                 header
                 Rectangle().fill(Stage.hairline).frame(height: 1)
-                languageBar
                 workspace
                     .padding(.horizontal, 14)
-                    .padding(.bottom, 14)
+                    .padding(.vertical, 14)
+                    .background(CircuitGrid())
                 if let updateService {
                     UpdateBannerView(updateService: updateService)
                         .padding(.horizontal, 14)
@@ -100,6 +103,7 @@ public struct MainWindowView: View {
         .background(Stage.background)
         .ignoresSafeArea(.container, edges: .top)
         .tint(FerryTheme.accent)
+        .animation(FerryMotion.animation(.easeInOut(duration: 0.23)), value: session.isComparing)
         .ferryLocalized(lang)
         .onChange(of: hasSource) { wasNonEmpty, isNowNonEmpty in
             if wasNonEmpty && !isNowNonEmpty {
@@ -112,10 +116,14 @@ public struct MainWindowView: View {
 
     static let headerHeight: CGFloat = 55
 
+    private var state: AssistantState { AssistantState(session, speechService, prefix: "main-") }
+
     private var workspace: some View {
-        let layout = split ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 14))
+        let layout = split ? AnyLayout(HStackLayout(spacing: 4)) : AnyLayout(VStackLayout(spacing: 0))
         return layout {
             sourceCard
+                .modifier(ResultSurface(input: true, active: session.isRecognizingOCR))
+            bridge
             VStack(spacing: 0) {
                 resultHeader
                 HStack(spacing: 0) {
@@ -123,19 +131,21 @@ public struct MainWindowView: View {
                     if session.isComparing {
                         Rectangle().fill(Stage.hairline).frame(width: 1)
                         comparisonCard
+                            .transition(.opacity.combined(with: .move(edge: .trailing)))
                     }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .modifier(ResultSurface())
+            .modifier(ResultSurface(active: session.isTranslating || session.isComparisonTranslating))
         }
+        .animation(FerryMotion.animation(FerryMotion.spring), value: split)
     }
 
     private var split: Bool { uiState.sideBySide && !session.isComparing }
 
     private var sidebarButton: some View {
         Button {
-            uiState.showHistory.toggle()
+            withAnimation(FerryMotion.animation(FerryMotion.spring)) { uiState.showHistory.toggle() }
         } label: {
             Image(systemName: "sidebar.left")
         }
@@ -184,23 +194,16 @@ public struct MainWindowView: View {
         .background(WindowDragArea())
     }
 
-    private var languageBar: some View {
-        HStack(spacing: 6) {
-            if let detected = LanguageDetection.displayName(for: session.sourceText, in: lang) {
-                Text(detected)
-                    .font(.system(size: 14, weight: .semibold))
-                    .help(l10n.detectedSourceLanguage(detected))
-                ViewThatFits(in: .horizontal) {
-                    Text(l10n.autoDetectLanguage)
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(Stage.textTertiary)
-                        .fixedSize()
-                    Color.clear.frame(width: 0, height: 0)
-                }
-                .layoutPriority(-1)
-            } else {
-                Text(l10n.autoDetectLanguage)
-                    .font(.system(size: 14, weight: .semibold))
+    private var bridge: some View {
+        ZStack {
+            if !split {
+                SignalWave(state: state)
+                    .mask(HStack(spacing: 0) {
+                        Rectangle()
+                        Color.clear.frame(width: 56)
+                        Rectangle()
+                    })
+                    .frame(height: 26)
             }
             Button {
                 withAnimation(FerryMotion.animation(FerryMotion.spring)) {
@@ -209,19 +212,25 @@ public struct MainWindowView: View {
                 }
             } label: {
                 LucideIcon(.arrowLeftRight, size: 15)
-                    .rotationEffect(.degrees(uiState.swapRotation))
+                    .rotationEffect(.degrees(uiState.swapRotation + (split ? 0 : 90)))
             }
-            .buttonStyle(HoverIconButtonStyle(size: 30))
+            .buttonStyle(GlassIconStyle(isOn: true, size: 29))
             .disabled(!hasResult || session.isTranslating)
             .help(l10n.swapMainTooltip)
-            LanguagePickerControl(selection: session.targetLanguageSelection)
-                .resolvedLabel(autoTargetLabel)
-            Spacer(minLength: 2)
-            ModelMenu(settingsStore: settingsStore, onOpenSettings: onOpenSettings)
+            .accessibilityLabel(l10n.swapMainTooltip)
+        }
+        .frame(width: split ? 30 : nil, height: 41)
+    }
+
+    private var sourceHeader: some View {
+        HStack(spacing: 7) {
+            SourceLanguageLabel(source: session.sourceText, compact: split)
+            Spacer(minLength: 0)
+            ModelMenu(settingsStore: settingsStore, onOpenSettings: onOpenSettings, compact: split)
         }
         .lineLimit(1)
-        .padding(.horizontal, 26)
-        .padding(.vertical, 12)
+        .padding(.horizontal, 14)
+        .padding(.top, 10)
     }
 
     private var autoTargetLabel: String? {
@@ -235,7 +244,13 @@ public struct MainWindowView: View {
 
     private var resultHeader: some View {
         HStack(spacing: 9) {
-            ResultHeading(mode: session.mode)
+            let target = session.targetLanguage == .auto ? session.resolvedLanguage : session.targetLanguage
+            if target != .auto && !split && (hasResult || session.targetLanguage != .auto) {
+                LanguageCode(code: target.code)
+            }
+            LanguagePickerControl(selection: session.targetLanguageSelection, compact: split)
+                .resolvedLabel(autoTargetLabel)
+            if session.canHighlight { DifferenceToggle(enabled: $highlight) }
             Spacer(minLength: 2)
             if hasResult && session.hasStructuredOutput {
                 MarkdownModeToggleButton(showRawMarkdown: $session.showRawMarkdown, size: 26)
@@ -249,7 +264,7 @@ public struct MainWindowView: View {
                     onOpenSettings: onOpenSettings
                 )
                 CompareToggleButton(session: session, settingsStore: settingsStore)
-                    .withLabel(!split)
+                    .withLabel(!split && !session.isComparing)
                 RetranslateButton(size: 26, bypassCache: session.isFromCache) {
                     session.retranslate(bypassCache: true)
                 }
@@ -263,6 +278,7 @@ public struct MainWindowView: View {
 
     private var sourceCard: some View {
         VStack(spacing: 0) {
+            sourceHeader
             SmartTextView(
                 text: $session.sourceText,
                 placeholder: l10n.mainInputPlaceholder,
@@ -343,7 +359,7 @@ public struct MainWindowView: View {
                 .transition(.opacity.combined(with: .scale(scale: 0.9)))
             }
             .padding(.horizontal, 12)
-            .padding(.bottom, 5)
+            .padding(.bottom, 10)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .animation(FerryMotion.animation(FerryMotion.quick), value: session.isTranslating)
@@ -356,12 +372,10 @@ public struct MainWindowView: View {
         VStack(spacing: 0) {
             if session.isComparing {
                 HStack(spacing: 6) {
-                    Circle()
-                        .fill(FerryTheme.accent)
-                        .frame(width: 5.5, height: 5.5)
+                    ProviderSymbol(kind: session.effectiveResultModel.provider)
                     Text(session.effectiveResultModel.displayLabel(in: lang))
                         .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(session.effectiveResultModel.provider.tint)
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Spacer()
@@ -405,12 +419,8 @@ public struct MainWindowView: View {
                                 .foregroundStyle(.secondary)
                         }
                     } else {
-                        StructuredResultView(
-                            text: session.translatedText,
-                            fontSize: session.isComparing ? 16 : 19,
-                            lineSpacing: 6,
-                            showRawMarkdown: session.showRawMarkdown
-                        )
+                        ComparisonText(session: session, secondary: false, highlight: highlight,
+                                       fontSize: session.isComparing ? 16 : 19, lineSpacing: 6)
                     }
                 }
                 .padding(.horizontal, 14)
@@ -516,12 +526,8 @@ public struct MainWindowView: View {
                                 .foregroundStyle(.secondary)
                         }
                     } else if hasComparisonResult {
-                        StructuredResultView(
-                            text: session.comparisonText,
-                            fontSize: 16,
-                            lineSpacing: 6,
-                            showRawMarkdown: session.showRawMarkdown
-                        )
+                        ComparisonText(session: session, secondary: true, highlight: highlight,
+                                       fontSize: 16, lineSpacing: 6)
                     } else {
                         Text(l10n.translationPlaceholder)
                             .font(.system(size: 14.5))
@@ -602,7 +608,7 @@ public struct MainWindowView: View {
     private var emptyResult: some View {
         if settingsStore.hasActiveAPIKey {
             VStack(spacing: 7) {
-                Image(systemName: "sailboat").font(.system(size: 25))
+                Image(systemName: "waveform").font(.system(size: 25))
                     .foregroundStyle(FerryTheme.accent.opacity(0.6))
                 Text(l10n.emptyTranslation)
                     .font(.system(size: 13))
@@ -646,7 +652,7 @@ public struct MainWindowView: View {
         uiState.focusTrigger += 1
     }
 
-    private var historySidebar: some View {
+    private func historySidebar(small: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Spacer()
@@ -654,7 +660,7 @@ public struct MainWindowView: View {
             }
             .frame(height: Self.headerHeight)
             .background(WindowDragArea())
-            SidebarBrand()
+            SidebarBrand(state: state, small: small)
                 .padding(.top, 10)
             Button(action: newTranslation) {
                 HStack(spacing: 8) {
@@ -699,7 +705,6 @@ public struct MainWindowView: View {
                     }
                 }
             }
-            FerryLandscape().padding(.horizontal, -13)
         }
         .padding(.horizontal, 13)
         .background(Stage.sidebarFill)
@@ -727,9 +732,15 @@ public struct MainWindowView: View {
                 Text(preview(record.sourceText))
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(selected ? FerryTheme.accentText : .primary)
-                Text(preview(record.translatedText))
-                    .font(.system(size: 12))
-                    .foregroundStyle(selected ? FerryTheme.accentText : Stage.textSecondary)
+                HStack(spacing: 6) {
+                    LucideIcon(record.mode.lucideIcon, size: 12)
+                    Text(record.mode.shortName(in: lang))
+                    HistoryLanguages(record: record)
+                    Spacer(minLength: 1)
+                    Text(record.createdAt, style: .time).monospacedDigit()
+                }
+                .font(.system(size: 10.5))
+                .foregroundStyle(Stage.textSecondary)
             }
             .lineLimit(1)
             .padding(10)
@@ -739,6 +750,35 @@ public struct MainWindowView: View {
         }
         .buttonStyle(.plain)
         .help("\(record.mode.displayName(in: lang)) · \(record.createdAt.formatted(.relative(presentation: .named).locale(lang.locale)))")
+    }
+}
+
+private struct SourceLanguageLabel: View {
+    let source: String
+    let compact: Bool
+    @Environment(\.appLanguage) private var language
+
+    var body: some View {
+        let strings = L10n(language)
+        let detected = LanguageDetection.label(for: source, in: language)
+        if let detected {
+            if !compact { LanguageCode(code: detected.code) }
+            Text(detected.name).font(.system(size: 14, weight: .semibold))
+                .help(strings.detectedSourceLanguage(detected.name))
+        }
+        if !compact || detected == nil {
+            Text(strings.autoDetectLanguage).font(.system(size: 11.5)).foregroundStyle(Stage.textSecondary)
+        }
+    }
+}
+
+private struct HistoryLanguages: View {
+    let record: TranslationRecord
+
+    var body: some View {
+        if let from = LanguageDetection.code(for: String(record.sourceText.prefix(300))) {
+            Text("\(from) → \(record.resolvedLanguage.code)").monospaced()
+        }
     }
 }
 
@@ -768,10 +808,9 @@ struct ModelMenu: View {
             Button(l10n.modelSettingsItem, action: onOpenSettings)
         } label: {
             HStack(spacing: 5) {
-                Image(systemName: "square.3.layers.3d")
-                    .foregroundStyle(settingsStore.hasActiveAPIKey ? FerryTheme.accentText : Stage.warn)
+                ProviderSymbol(kind: settingsStore.settings.activeProvider)
                 Text(settingsStore.settings.activeProfile.effectiveModel)
-                    .font(.system(size: compact ? 11.5 : 12, weight: .medium))
+                    .font(.system(size: compact ? 11.5 : 12, weight: .medium, design: .monospaced))
                     .lineLimit(1)
                     .truncationMode(.middle)
                 LucideIcon(.chevronDown, size: 10.5, strokeWidth: 2.1)

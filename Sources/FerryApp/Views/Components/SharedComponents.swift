@@ -330,6 +330,7 @@ public struct ModePickerControl: View {
 
 /// Keep all modes visible when the sidebar reduces the toolbar width.
 public struct ModePillStrip: View {
+    @Namespace private var underline
     @Binding public var selection: TranslationMode
     @Environment(\.appLanguage) private var appLanguage
 
@@ -350,7 +351,7 @@ public struct ModePillStrip: View {
             ForEach(TranslationMode.allCases) { mode in
                 let selected = selection == mode
                 Button {
-                    selection = mode
+                    withAnimation(FerryMotion.animation(FerryMotion.spring)) { selection = mode }
                 } label: {
                     HStack(spacing: 6) {
                         if icons { LucideIcon(mode.lucideIcon, size: 15) }
@@ -360,9 +361,10 @@ public struct ModePillStrip: View {
                     .foregroundStyle(selected ? FerryTheme.accentText : Stage.textSecondary)
                     .padding(.horizontal, icons ? 10 : 7)
                     .frame(height: MainWindowView.headerHeight)
+                    .background(LinearGradient(colors: [.clear, FerryTheme.accent.opacity(selected ? 0.12 : 0)], startPoint: .top, endPoint: .bottom))
                     .overlay(alignment: .bottom) {
                         if selected {
-                            Capsule().fill(FerryTheme.accent).frame(height: 2.5).padding(.horizontal, 5)
+                            Capsule().fill(FerryTheme.accent).frame(height: 2.5).shadow(color: FerryTheme.accent, radius: 4).matchedGeometryEffect(id: "mode", in: underline)
                         }
                     }
                     .contentShape(Rectangle())
@@ -399,7 +401,7 @@ struct ResultHeading: View {
 
     var body: some View {
         HStack(spacing: 7) {
-            Image(systemName: "waveform")
+            SignalWave(state: .idle).frame(width: 23, height: 16)
             Text(mode.isWritingMode ? mode.displayName(in: language) : L10n(language).translationPlaceholder)
         }
         .font(.system(size: 13.5, weight: .semibold))
@@ -715,8 +717,7 @@ public struct QuickModelSwitchMenu: View {
         } label: {
             if chipStyle {
                 HStack(spacing: 4) {
-                    LucideIcon(.layers, size: 11, strokeWidth: 2.0)
-                        .foregroundStyle(session.isModelOverridden ? FerryTheme.accentText : .secondary)
+                    ProviderSymbol(kind: current.provider).font(.system(size: 11))
                     Text(current.model)
                         .font(.system(size: 11.5, weight: .medium))
                         .foregroundStyle(session.isModelOverridden ? FerryTheme.accentText : .secondary)
@@ -731,8 +732,7 @@ public struct QuickModelSwitchMenu: View {
                             in: RoundedRectangle(cornerRadius: 7))
             } else {
                 let iconSize = max(13, (size * 0.56).rounded())
-                LucideIcon(.layers, size: iconSize)
-                    .foregroundStyle(session.isModelOverridden ? FerryTheme.accentText : .secondary)
+                ProviderSymbol(kind: current.provider).font(.system(size: iconSize))
                     .frame(width: size, height: size)
                     .background(
                         session.isModelOverridden ? FerryTheme.accent.opacity(0.14) : Color.clear,
@@ -856,15 +856,13 @@ public struct ComparisonModelPicker: View {
             Button(l10n.modelSettingsItem, action: onOpenSettings)
         } label: {
             HStack(spacing: 4) {
-                Circle()
-                    .fill(StageHue.azure.bottom)
-                    .frame(width: 5.5, height: 5.5)
+                if let selected { ProviderSymbol(kind: selected.provider) }
                 Text(
                     selected.map { compact ? $0.model : $0.displayLabel(in: appLanguage) }
                         ?? l10n.compareMenuAction
                 )
                 .font(.system(size: compact ? 10.5 : 11.5, weight: .medium))
-                .foregroundStyle(.primary)
+                .foregroundStyle(selected?.provider.tint ?? .primary)
                 .lineLimit(1)
                 .truncationMode(.middle)
                 LucideIcon(.chevronDown, size: 9.5, strokeWidth: 2.2)

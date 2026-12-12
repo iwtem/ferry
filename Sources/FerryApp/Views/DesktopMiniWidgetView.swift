@@ -10,8 +10,15 @@ public struct DesktopMiniWidgetView: View {
     public var onOpenInMainWindow: () -> Void
     public var onOpenSettings: () -> Void
     public var onClose: () -> Void
+    private var onCollapse: (() -> Void)?
 
-    static let size = CGSize(width: 332, height: 348)
+    func onCollapseWidget(_ action: @escaping () -> Void) -> Self {
+        var view = self
+        view.onCollapse = action
+        return view
+    }
+
+    static let size = CGSize(width: 388, height: 474)
     private let focusTrigger: Int = 1
 
     public init(
@@ -39,12 +46,18 @@ public struct DesktopMiniWidgetView: View {
     private var lang: ResolvedAppLanguage { settingsStore.resolvedLanguage }
     private var l10n: L10n { L10n(lang) }
 
+    private var state: AssistantState { AssistantState(session, speechService, prefix: "widget-") }
+
     public var body: some View {
         VStack(spacing: 8) {
             // Draggable top bar
             HStack(spacing: 6) {
-                FerryMark()
-                LanguagePickerControl(selection: session.targetLanguageSelection, compact: true)
+                Hologram(size: 38, state: state)
+                VStack(alignment: .leading, spacing: 1) {
+                    ModelMenu(settingsStore: settingsStore, onOpenSettings: onOpenSettings, compact: true)
+                    Text(state.title(l10n)).font(.system(size: 10.5))
+                        .foregroundStyle(Stage.textSecondary).padding(.leading, 8)
+                }
 
                 Spacer()
 
@@ -64,6 +77,9 @@ public struct DesktopMiniWidgetView: View {
                 .buttonStyle(HoverIconButtonStyle(size: 24))
                 .help(l10n.expandMainWindowTooltip)
 
+                if let onCollapse {
+                    IconButton(icon: .chevronDown, help: l10n.collapseWidget, action: onCollapse)
+                }
                 Button(action: onClose) {
                     LucideIcon(.x, size: 13.5)
                 }
@@ -76,43 +92,15 @@ public struct DesktopMiniWidgetView: View {
             .background(WindowDragArea())
             .overlay(alignment: .bottom) { Stage.hairline.frame(height: 1) }
 
-            // Input box
-            SmartTextView(
-                text: $session.sourceText,
-                placeholder: l10n.widgetInputPlaceholder,
-                submitOnEnter: true,
-                fontSize: 14.5,
-                focusTrigger: focusTrigger,
-                preserveFormatting: settingsStore.settings.preserveFormattingEnabled,
-                onPasteContent: { captured in
-                    session.sourceFormat = captured.format
-                },
-                onSubmit: {
-                    session.translate()
-                }
-            )
-            .frame(height: 85)
-            HStack(spacing: 4) {
-                SpeakButton(speechService: speechService, id: "widget-source", text: session.speakableSourceText,
-                            help: l10n.speakSource, size: 24)
-                PasteTranslationButton(session: session, preserveFormatting: settingsStore.settings.preserveFormattingEnabled)
-                if hasSource {
-                    IconButton(icon: .circleX, help: l10n.clear, size: 24) { session.clear() }
-                }
+            HStack {
+                LanguagePair(session: session)
                 Spacer()
-                Text(l10n.characterCount(session.sourceText.count))
-                    .font(.system(size: 11))
-                    .foregroundStyle(Stage.textTertiary)
-                if session.isTranslating {
-                    Button(l10n.stop) { session.cancel() }
-                        .buttonStyle(GlassButtonStyle(height: 26))
-                } else {
-                    Button(l10n.runActionLabel(for: session.mode)) { session.translate() }
-                        .buttonStyle(GlassButtonStyle(kind: .glow, height: 26))
-                        .disabled(!hasSource)
-                }
+                ModePickerControl(selection: session.modeSelection, compact: true)
+                IconButton(icon: .settings, help: l10n.settings, action: onOpenSettings)
             }
-            .padding(.horizontal, 4)
+
+            inputCard
+            SignalWave(state: state).frame(height: 16)
 
             // Translation output
             let hasOutput = !session.translatedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -215,14 +203,6 @@ public struct DesktopMiniWidgetView: View {
 
             SpeechErrorBanner(speechService: speechService)
 
-            // Compact footer
-            HStack(spacing: 6) {
-                ModePickerControl(selection: session.modeSelection, compact: true)
-
-                Spacer()
-
-                IconButton(icon: .settings, help: l10n.settings, action: onOpenSettings)
-            }
         }
         .padding(9)
         .frame(width: Self.size.width, height: Self.size.height)
@@ -236,6 +216,50 @@ public struct DesktopMiniWidgetView: View {
             }
         }
     }
+    private var inputCard: some View {
+        VStack(spacing: 6) {
+            // Input box
+            SmartTextView(
+                text: $session.sourceText,
+                placeholder: l10n.widgetInputPlaceholder,
+                submitOnEnter: true,
+                fontSize: 14.5,
+                focusTrigger: focusTrigger,
+                preserveFormatting: settingsStore.settings.preserveFormattingEnabled,
+                onPasteContent: { captured in
+                    session.sourceFormat = captured.format
+                },
+                onSubmit: {
+                    session.translate()
+                }
+            )
+            .frame(height: 85)
+            HStack(spacing: 4) {
+                SpeakButton(speechService: speechService, id: "widget-source", text: session.speakableSourceText,
+                            help: l10n.speakSource, size: 24)
+                PasteTranslationButton(session: session, preserveFormatting: settingsStore.settings.preserveFormattingEnabled)
+                if hasSource {
+                    IconButton(icon: .circleX, help: l10n.clear, size: 24) { session.clear() }
+                }
+                Spacer()
+                Text(l10n.characterCount(session.sourceText.count))
+                    .font(.system(size: 11))
+                    .foregroundStyle(Stage.textTertiary)
+                if session.isTranslating {
+                    Button(l10n.stop) { session.cancel() }
+                        .buttonStyle(GlassButtonStyle(height: 26))
+                } else {
+                    Button(l10n.runActionLabel(for: session.mode)) { session.translate() }
+                        .buttonStyle(GlassButtonStyle(kind: .glow, height: 26))
+                        .disabled(!hasSource)
+                }
+            }
+            .padding(.horizontal, 4)
+        }
+        .padding(8)
+        .modifier(ResultSurface(input: true))
+    }
+
 }
 
 #if DEBUG

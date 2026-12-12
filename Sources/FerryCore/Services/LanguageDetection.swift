@@ -3,8 +3,32 @@ import NaturalLanguage
 
 /// Detects the language of the source text for display ("英语" / "English", "日语" / "Japanese"…).
 public enum LanguageDetection {
+    package static func code(for text: String) -> String? {
+        detectedLanguage(text)?.rawValue.split(separator: "-").first?.uppercased()
+    }
+
     /// Localized display name of the dominant language, or nil when the text is too short or ambiguous.
     public static func displayName(for text: String, in appLanguage: ResolvedAppLanguage? = nil) -> String? {
+        label(for: text, in: appLanguage ?? FerryLocalization.resolved)?.name
+    }
+
+    package static func label(for text: String, in resolved: ResolvedAppLanguage) -> (code: String, name: String)? {
+        guard let language = detectedLanguage(text),
+              let code = language.rawValue.split(separator: "-").first else { return nil }
+        let name: String
+        switch language {
+        case .simplifiedChinese:
+            name = FerryLocalization.text(zh: "简体中文", en: "Simplified Chinese", in: resolved)
+        case .traditionalChinese:
+            name = FerryLocalization.text(zh: "繁体中文", en: "Traditional Chinese", in: resolved)
+        default:
+            guard let localized = resolved.locale.localizedString(forLanguageCode: language.rawValue) else { return nil }
+            name = localized
+        }
+        return (code.uppercased(), name)
+    }
+
+    private static func detectedLanguage(_ text: String) -> NLLanguage? {
         let sample = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(600))
         guard sample.count >= 2 else { return nil }
 
@@ -14,15 +38,7 @@ public enum LanguageDetection {
               confidence >= 0.5
         else { return nil }
 
-        let resolved = appLanguage ?? FerryLocalization.resolved
-        switch language {
-        case .simplifiedChinese:
-            return FerryLocalization.text(zh: "简体中文", en: "Simplified Chinese", in: resolved)
-        case .traditionalChinese:
-            return FerryLocalization.text(zh: "繁体中文", en: "Traditional Chinese", in: resolved)
-        default:
-            return resolved.locale.localizedString(forLanguageCode: language.rawValue)
-        }
+        return language
     }
 
     /// Best-effort BCP-47 language code for speech synthesis (e.g. `"en-US"`, `"zh-CN"`, `"ja-JP"`).

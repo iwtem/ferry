@@ -38,11 +38,11 @@ enum UISnapshot {
         let copyMonitor = GlobalCopyMonitor(settingsStore: store)
         let speechService = SpeechService(settingsStore: store)
 
-        let sampleSource = "At dusk, the last ferry slipped away from the pier. One by one, lights came on in the old town across the water, their reflections trembling in the current."
-        let sampleResult = "暮色中，末班渡船悄然离岸。对岸老城的灯火次第亮起，倒映在水面上，随波轻轻摇曳。"
+        let sampleSource = "The first signal arrived just before dawn. For twelve seconds, every antenna on the station pointed toward the same patch of empty sky."
+        let sampleResult = "第一道信号在黎明前抵达。整整十二秒，空间站上所有的天线都指向了同一片空旷的天空。"
         let examples: [(String, String, TargetLanguage)] = [
             ("The quick brown fox jumps over the lazy dog.", "敏捷的棕色狐狸跳过了那只懒狗。", .zhCN),
-            ("渡口的船夫每天都在等待新的旅客。", "The ferryman at the crossing waits for new travelers every day.", .en),
+            ("数据已同步到远程终端。", "The data has been synced to the remote terminal.", .en),
             (sampleSource, sampleResult, .zhCN)
         ]
         for (source, result, target) in examples {
@@ -71,8 +71,8 @@ enum UISnapshot {
             session.activeResultModel = ModelChoice(provider: .deepseek, model: "deepseek-chat")
             if comparing {
                 session.isComparing = true
-                session.comparisonModel = ModelChoice(provider: .deepseek, model: "deepseek-reasoner")
-                session.comparisonText = "黄昏时分，最后一班渡轮缓缓驶离码头。河对岸的老城亮起了万家灯火，粼粼波光中映着摇曳的灯影。"
+                session.comparisonModel = ModelChoice(provider: .bailian, model: "qwen-plus")
+                session.comparisonText = "第一道信号在破晓前传来。整整十二秒，空间站上所有的天线都对准了同一片空寂的夜空。"
                 session.isComparisonFromCache = false
             }
             return session
@@ -84,7 +84,7 @@ enum UISnapshot {
             render(
                 MainWindowView(session: session(cached: true), settingsStore: store, copyMonitor: copyMonitor, speechService: speechService, uiState: mainState,
                                onToggleDesktopWidget: {}, onOpenSettings: {}),
-                size: NSSize(width: 1000, height: 630), appearance: appearance,
+                size: NSSize(width: 1100, height: 692), appearance: appearance,
                 to: outputDir.appendingPathComponent("main-\(appearanceName).png")
             )
             render(
@@ -93,6 +93,15 @@ enum UISnapshot {
                                onToggleDesktopWidget: {}, onOpenSettings: {}),
                 size: NSSize(width: 760, height: 460), appearance: appearance,
                 to: outputDir.appendingPathComponent("main-empty-\(appearanceName).png")
+            )
+            let streaming = session()
+            streaming.translatedText = String(sampleResult.prefix(13))
+            streaming.isTranslating = true
+            render(
+                MainWindowView(session: streaming, settingsStore: store, copyMonitor: copyMonitor, speechService: speechService, uiState: mainState,
+                               onToggleDesktopWidget: {}, onOpenSettings: {}),
+                size: NSSize(width: 1100, height: 692), appearance: appearance,
+                to: outputDir.appendingPathComponent("main-streaming-\(appearanceName).png")
             )
             let splitState = MainWindowUIState()
             splitState.sideBySide = true
@@ -149,7 +158,7 @@ enum UISnapshot {
             structuredSession.sourceText = """
             ## Release Highlights
 
-            Ferry now preserves **rich formatting** and *document structure* with `zero` third-party dependencies.
+            Virtual Translator now preserves **rich formatting** and *document structure* with `zero` third-party dependencies.
 
             - Headings, **bold**, and [clickable links](https://github.com/iwtem/ferry)
               - Nested list items stay aligned
@@ -165,7 +174,7 @@ enum UISnapshot {
             structuredSession.translatedText = """
             ## 更新亮点
 
-            渡 Ferry 现已支持保留 **富文本格式** 与 *文档结构*，全程 `零` 第三方依赖。
+            虚拟翻译官现已支持保留 **富文本格式** 与 *文档结构*，全程 `零` 第三方依赖。
 
             - 标题、**加粗** 与 [可点击链接](https://github.com/iwtem/ferry)
               - 嵌套列表缩进保持对齐
@@ -197,9 +206,15 @@ enum UISnapshot {
             )
             render(
                 DesktopMiniWidgetView(session: session(cached: true), settingsStore: store, speechService: speechService,
-                                      onToggleAlwaysOnTop: { _ in }, onOpenInMainWindow: {}, onOpenSettings: {}, onClose: {}),
+                                      onToggleAlwaysOnTop: { _ in }, onOpenInMainWindow: {}, onOpenSettings: {}, onClose: {}).onCollapseWidget {},
                 size: nil, appearance: appearance,
                 to: outputDir.appendingPathComponent("widget-\(appearanceName).png")
+            )
+            render(
+                DesktopAssistant(session: session(), settingsStore: store, speechService: speechService,
+                                 expand: {}, hide: {}),
+                size: nil, appearance: appearance,
+                to: outputDir.appendingPathComponent("assistant-\(appearanceName).png")
             )
             for pane in SettingsPane.allCases {
                 let state = SettingsUIState(initialProvider: .deepseek)

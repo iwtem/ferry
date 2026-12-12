@@ -1,4 +1,4 @@
-// Renders the full-bleed 1024×1024 master artwork for the 渡 Ferry app icon (青碧 palette).
+// Renders the full-bleed 1024×1024 master artwork for the Virtual Translator app icon.
 // build_app.sh clips this master into the macOS squircle, so the art here is a plain square.
 //
 // Usage: swift Scripts/render_app_icon.swift Resources/AppIconMaster.png
@@ -17,11 +17,8 @@ func rgb(_ hex: UInt32, _ alpha: CGFloat = 1) -> CGColor {
     )
 }
 
-// 青碧 palette
-let bgTop = rgb(0x3FD6C6)
-let bgBottom = rgb(0x0F97A8)
-let sail = rgb(0xFFFFFF)
-let jib = rgb(0xFF8A5B)
+let bgTop = rgb(0x13364A)
+let bgBottom = rgb(0x030D19)
 
 guard let ctx = CGContext(
     data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: 0,
@@ -45,28 +42,12 @@ func fill(_ points: [CGPoint], _ color: CGColor) {
     ctx.fillPath()
 }
 
-// Main sail, jib, hull
-fill([CGPoint(x: 49, y: 19), CGPoint(x: 49, y: 58), CGPoint(x: 26, y: 58)], sail)
-fill([CGPoint(x: 53, y: 29), CGPoint(x: 53, y: 58), CGPoint(x: 71, y: 58)], jib)
-fill([CGPoint(x: 23, y: 62), CGPoint(x: 77, y: 62), CGPoint(x: 70, y: 71), CGPoint(x: 30, y: 71)], sail)
-
-// Waves: smooth quadratic chains that alternate above/below the baseline
-func wave(startX: CGFloat, y: CGFloat, segments: Int, period: CGFloat, amplitude: CGFloat, width: CGFloat, color: CGColor) {
-    ctx.beginPath()
-    ctx.move(to: CGPoint(x: startX, y: y))
-    var x = startX
-    for i in 0..<segments {
-        let dy = i.isMultiple(of: 2) ? -amplitude : amplitude
-        ctx.addQuadCurve(to: CGPoint(x: x + period, y: y), control: CGPoint(x: x + period / 2, y: y + dy))
-        x += period
-    }
-    ctx.setStrokeColor(color)
-    ctx.setLineWidth(width)
-    ctx.setLineCap(.round)
-    ctx.strokePath()
-}
-wave(startX: 16, y: 80, segments: 4, period: 17, amplitude: 5, width: 3.5, color: sail)
-wave(startX: 24.5, y: 88, segments: 3, period: 17, amplitude: 4, width: 3, color: rgb(0xFFFFFF, 0.4))
+ctx.setShadow(offset: .zero, blur: 55, color: rgb(0x21EDFF, 0.55))
+fill([CGPoint(x: 12, y: 21), CGPoint(x: 27, y: 21), CGPoint(x: 49, y: 65),
+      CGPoint(x: 72, y: 21), CGPoint(x: 88, y: 21), CGPoint(x: 57, y: 81),
+      CGPoint(x: 41, y: 81)], rgb(0x5CF4FF))
+fill([CGPoint(x: 34, y: 21), CGPoint(x: 65, y: 21), CGPoint(x: 59, y: 33),
+      CGPoint(x: 53, y: 33), CGPoint(x: 46, y: 46)], rgb(0x5B9BFF))
 
 guard let image = ctx.makeImage() else { fatalError("Cannot render image") }
 let rep = NSBitmapImageRep(cgImage: image)

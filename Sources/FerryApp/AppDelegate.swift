@@ -138,7 +138,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // App menu
         let appMenuItem = NSMenuItem()
-        let appMenu = NSMenu(title: "Ferry")
+        let appMenu = NSMenu(title: l10n.brandName)
         appMenu.addItem(withTitle: l10n.menuSettings, action: #selector(openSettingsAction), keyEquivalent: ",")
         appMenu.addItem(withTitle: l10n.statusCheckForUpdates, action: #selector(checkForUpdatesAction), keyEquivalent: "")
         appMenu.addItem(NSMenuItem.separator())
@@ -394,7 +394,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func showQuickPopup(near mouseLocation: NSPoint) {
+    private func showQuickPopup(near mouseLocation: NSPoint, screenshot: Bool = false) {
+        quickPopupUIState.screenshot = screenshot
         quickPopupUIState.isPinned = quickPopupController.isPinned
         quickPopupUIState.showFullSource = false
 
@@ -484,7 +485,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                     self.quickPopupUIState.sourceAppName = nil
                     self.quickPopupSession.targetLanguage = self.settingsStore.settings.defaultTargetLanguage
                     self.quickPopupSession.beginOCRRecognition()
-                    self.showQuickPopup(near: capture.anchorPoint)
+                    self.showQuickPopup(near: capture.anchorPoint, screenshot: true)
                     await self.performOCR(on: capture.cgImage, into: self.quickPopupSession)
                 case .mainWindow:
                     self.openMainWindow()
@@ -496,7 +497,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                 let session = destination == .mainWindow ? self.mainWindowSession : self.quickPopupSession
                 session.failOCRRecognition(message: error.localizedDescription)
                 if destination == .quickPopup {
-                    self.showQuickPopup(near: NSEvent.mouseLocation)
+                    self.quickPopupSourceApp = nil
+                    self.quickPopupUIState.sourceAppName = nil
+                    self.showQuickPopup(near: NSEvent.mouseLocation, screenshot: true)
                 }
             }
         }
@@ -536,6 +539,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: - Desktop Floating Mini Widget
 
     private func toggleDesktopWidget() {
+        if !desktopWidgetController.isVisible {
+            desktopWidgetController.setAssistant(DesktopAssistant(
+                session: desktopWidgetSession, settingsStore: settingsStore, speechService: speechService,
+                expand: { [weak self] in self?.desktopWidgetController.present(expanded: true) },
+                hide: { [weak self] in self?.desktopWidgetController.hide() }
+            ))
+        }
         desktopWidgetController.toggle(alwaysOnTop: settingsStore.settings.desktopWidgetAlwaysOnTop) { [weak self] in
             guard let self else { return AnyView(EmptyView()) }
             return AnyView(
@@ -560,7 +570,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                         self?.speechService.stop()
                         self?.desktopWidgetController.hide()
                     }
-                )
+                ).onCollapseWidget { [weak self] in
+                    self?.desktopWidgetController.present(expanded: false)
+                }
             )
         }
     }
@@ -624,7 +636,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         )
 
         let window = AlignedChromeWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 1000, height: 630),
+            contentRect: NSRect(x: 0, y: 0, width: 1100, height: 692),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered,
             defer: false

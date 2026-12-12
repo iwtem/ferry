@@ -4,6 +4,17 @@ import SwiftUI
 public final class KeyableFloatingPanel: NSPanel {
     public var onEscape: (() -> Void)?
 
+    func revealContent() {
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, let contentView else { return }
+        contentView.wantsLayer = true
+        let animation = CABasicAnimation(keyPath: "opacity")
+        animation.fromValue = 0
+        animation.toValue = 1
+        animation.duration = 0.18
+        animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        contentView.layer?.add(animation, forKey: "reveal")
+    }
+
     public override var canBecomeKey: Bool { true }
     public override var canBecomeMain: Bool { false }
 
@@ -68,6 +79,7 @@ public final class QuickPopupController {
             let frame = Self.clampedFrame(near: mousePoint, size: size)
             targetPanel.setFrame(frame, display: true)
         }
+        targetPanel.revealContent()
         targetPanel.orderFrontRegardless()
         installDismissMonitors()
     }
@@ -214,6 +226,7 @@ public final class MenuBarPanelController {
 
         let size = hostingView?.fittingSize ?? NSSize(width: MenuBarPopoverView.width, height: 440)
         panel.setFrame(frame(for: size, below: button), display: true)
+        panel.revealContent()
         panel.makeKeyAndOrderFront(nil)
         panel.invalidateShadow()
         NSApp.activate(ignoringOtherApps: true)
@@ -292,7 +305,7 @@ public final class MenuBarPanelController {
         }
     }
 
-    private static func firstTextView(in view: NSView?) -> NSTextView? {
+    fileprivate static func firstTextView(in view: NSView?) -> NSTextView? {
         guard let view else { return nil }
         if let textView = view as? NSTextView, textView.isEditable { return textView }
         for subview in view.subviews {
@@ -326,55 +339,87 @@ public final class DesktopMiniWidgetController {
         }
     }
 
+    private var editor: NSView?
+    private var assistant: NSView?
+
+    func setAssistant(_ view: DesktopAssistant) {
+        let host = NSHostingView(rootView: view)
+        host.sizingOptions = []
+        assistant = host
+    }
+
     public func show<Content: View>(
         alwaysOnTop: Bool,
         @ViewBuilder content: () -> Content
     ) {
-        let size = DesktopMiniWidgetView.size
-        let hostingView = NSHostingView(rootView: content())
-
-        if let existing = panel {
-            existing.contentView = hostingView
-            existing.level = alwaysOnTop ? .floating : .normal
-            existing.makeKeyAndOrderFront(nil)
-            NSApp.activate(ignoringOtherApps: true)
-            return
-        }
-
+        let host = NSHostingView(rootView: content())
+        host.sizingOptions = []
+        editor = host
+        let size = assistant == nil ? DesktopMiniWidgetView.size : DesktopAssistant.size
         let origin = savedOrigin(for: size)
-        let newPanel = KeyableFloatingPanel(
-            contentRect: NSRect(origin: origin, size: size),
-            styleMask: [.nonactivatingPanel, .borderless, .fullSizeContentView],
-            backing: .buffered,
-            defer: false
-        )
-        newPanel.isFloatingPanel = true
-        newPanel.level = alwaysOnTop ? .floating : .normal
-        newPanel.backgroundColor = .clear
-        newPanel.isOpaque = false
-        newPanel.hasShadow = true
-        newPanel.isMovableByWindowBackground = true
-        newPanel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        newPanel.hidesOnDeactivate = false
-        newPanel.contentView = hostingView
-        newPanel.onEscape = { [weak self] in
-            self?.hide()
-        }
+        let window = panel ?? makePanel(frame: NSRect(origin: origin, size: size))
+        panel = window
+        window.level = alwaysOnTop ? .floating : .normal
+        present(expanded: assistant == nil, animated: false)
+    }
 
-        moveObserver = NotificationCenter.default.addObserver(
-            forName: NSWindow.didMoveNotification,
-            object: newPanel,
-            queue: .main
-        ) { [weak self, weak newPanel] _ in
-            Task { @MainActor [weak self, weak newPanel] in
-                guard let origin = newPanel?.frame.origin else { return }
-                self?.saveOrigin(origin)
+    private func makePanel(frame: NSRect) -> KeyableFloatingPanel {
+        let window = KeyableFloatingPanel(
+            contentRect: frame,
+            styleMask: [.nonactivatingPanel, .borderless, .fullSizeContentView],
+            backing: .buffered, defer: false
+        )
+        window.isFloatingPanel = true
+        window.backgroundColor = .clear
+        window.isOpaque = false
+        window.isMovableByWindowBackground = true
+        window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        window.hidesOnDeactivate = false
+        window.onEscape = { [weak self] in
+            guard let self else { return }
+            if self.assistant != nil && self.panel?.contentView === self.editor {
+                self.present(expanded: false)
+            } else {
+                self.hide()
             }
         }
+        moveObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.didMoveNotification, object: window, queue: .main
+        ) { [weak self, weak window] _ in
+            Task { @MainActor in
+                guard let self, let frame = window?.frame else { return }
+                let size = self.assistant == nil ? DesktopMiniWidgetView.size : DesktopAssistant.size
+                self.saveOrigin(NSPoint(x: frame.maxX - size.width, y: frame.maxY - size.height))
+            }
+        }
+        return window
+    }
 
-        panel = newPanel
-        newPanel.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+    func present(expanded: Bool, animated: Bool = true) {
+        guard let panel, let view = expanded ? editor : assistant else { return }
+        let size = expanded ? DesktopMiniWidgetView.size : DesktopAssistant.size
+        let visible = panel.screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? panel.frame
+        let frame = Self.anchoredFrame(from: panel.frame, size: size, visible: visible)
+        panel.contentView = view
+        panel.hasShadow = expanded
+        panel.setFrame(frame, display: true, animate: animated && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+        panel.revealContent()
+        if expanded {
+            panel.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            DispatchQueue.main.async { [weak panel] in
+                guard let panel, let input = MenuBarPanelController.firstTextView(in: panel.contentView) else { return }
+                panel.makeFirstResponder(input)
+            }
+        } else {
+            panel.orderFrontRegardless()
+        }
+    }
+
+    static func anchoredFrame(from frame: NSRect, size: NSSize, visible: NSRect) -> NSRect {
+        let x = max(visible.minX, min(frame.maxX, visible.maxX) - size.width)
+        let y = max(visible.minY, min(frame.maxY, visible.maxY) - size.height)
+        return NSRect(origin: NSPoint(x: x, y: y), size: size)
     }
 
     public func setAlwaysOnTop(_ alwaysOnTop: Bool) {
@@ -383,6 +428,9 @@ public final class DesktopMiniWidgetController {
 
     public func hide() {
         panel?.orderOut(nil)
+        panel?.contentView = nil
+        editor = nil
+        assistant = nil
     }
 
     private func savedOrigin(for size: NSSize) -> NSPoint {

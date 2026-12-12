@@ -68,14 +68,14 @@ if [[ "$PUBLISH" == true ]]; then
     RELEASE_BODY="${RELEASE_BODY}"$'\n\n'"SHA-256: \`$SHA256\`"
     echo "==> Publishing GitHub Release $TAG..."
     gh release create "$TAG" "$ZIP_PATH" "$SHA_PATH" \
-        --title "渡 Ferry $TAG" \
+        --title "虚拟翻译官 Virtual Translator $TAG" \
         --notes "$RELEASE_BODY"
 
     PUSH_SSE_URL="${FERRY_UPDATE_PUSH_URL:-https://ntfy.sh/ferry-releases-iwtem-v1/sse}"
     PUSH_PUBLISH_URL="${PUSH_SSE_URL%/sse}"
     echo "==> Sending real-time update push notification to $PUSH_PUBLISH_URL..."
     if curl -fsSL -X POST \
-        -H "Title: Ferry $TAG" \
+        -H "Title: Virtual Translator $TAG" \
         -d "$CLEAN_VERSION" \
         "$PUSH_PUBLISH_URL" >/dev/null; then
         echo "==> Push notification sent! Online Ferry clients will begin downloading immediately."
@@ -85,5 +85,5 @@ if [[ "$PUBLISH" == true ]]; then
 else
     echo ""
     echo "To publish to GitHub Releases so existing Ferry apps auto-update:"
-    echo "    gh release create $TAG \"$ZIP_PATH\" \"$SHA_PATH\" --title \"渡 Ferry $TAG\" --notes \"SHA-256: $SHA256\""
+    echo "    gh release create $TAG \"$ZIP_PATH\" \"$SHA_PATH\" --title \"虚拟翻译官 Virtual Translator $TAG\" --notes \"SHA-256: $SHA256\""
 fi

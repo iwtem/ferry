@@ -60,23 +60,23 @@ struct StageHue: Equatable {
 // MARK: - Tokens
 
 enum Stage {
-    static let windowColor = NSColor.adaptive(light: .white, dark: NSColor(hex: 0x202426))
+    static let windowColor = NSColor.adaptive(light: NSColor(hex: 0xE3EFF2), dark: NSColor(hex: 0x080F16))
     static let background = Color(nsColor: windowColor)
-    static let sidebarFill = Color.adaptive(light: NSColor(hex: 0xEFF5F5), dark: NSColor(hex: 0x192022))
-    static let resultFill = Color.adaptive(light: NSColor(hex: 0xF0F7F7), dark: NSColor(hex: 0x242F31))
-    static let glassFill = Color.adaptive(light: NSColor(hex: 0xF4F7F7), dark: NSColor(hex: 0x2B3235))
-    static let hairline = Color.adaptive(light: NSColor(hex: 0xE1E8E7), dark: NSColor(hex: 0x364043))
+    static let sidebarFill = Color.adaptive(light: NSColor(hex: 0xD6E8ED), dark: NSColor(hex: 0x071219))
+    static let resultFill = Color.adaptive(light: NSColor(hex: 0xEEFBFD), dark: NSColor(hex: 0x0B1E26))
+    static let glassFill = Color.adaptive(light: NSColor(hex: 0xF7FBFC), dark: NSColor(hex: 0x0D1922))
+    static let hairline = Color.adaptive(light: NSColor(hex: 0xB4D0DA), dark: NSColor(hex: 0x213743))
     static let controlFill = Color.adaptive(light: black(0.04), dark: white(0.075))
     static let controlHover = Color.adaptive(light: black(0.075), dark: white(0.13))
     static let controlStroke = Color.adaptive(light: black(0.10), dark: white(0.12))
     static let wellFill = background
     static let selectedFill = background
     static let selectedStroke = controlStroke
-    static let textSecondary = Color.adaptive(light: NSColor(hex: 0x596B70), dark: NSColor(hex: 0xB3C3C5))
-    static let textTertiary = Color.adaptive(light: NSColor(hex: 0x657678), dark: NSColor(hex: 0xA1B2B5))
+    static let textSecondary = Color.adaptive(light: NSColor(hex: 0x345B69), dark: NSColor(hex: 0x9AB8C4))
+    static let textTertiary = Color.adaptive(light: NSColor(hex: 0x476C7D), dark: NSColor(hex: 0x89ABBD))
 
     // Status
-    static let ok = Color.adaptive(light: NSColor(hex: 0x10B981), dark: NSColor(hex: 0x34D399))
+    static let ok = FerryTheme.accent
     static let warn = Color.adaptive(light: NSColor(hex: 0xEA6A12), dark: NSColor(hex: 0xFFB057))
     static let danger = Color.adaptive(light: NSColor(hex: 0xE53935), dark: NSColor(hex: 0xFF7B72))
 }
@@ -129,7 +129,7 @@ struct HueTile: View {
 // MARK: - Glass containers
 
 struct GlassCard<Content: View>: View {
-    var cornerRadius: CGFloat = 14
+    var cornerRadius: CGFloat = 4
     @ViewBuilder var content: Content
 
     var body: some View {
@@ -138,12 +138,13 @@ struct GlassCard<Content: View>: View {
         }
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         .glassSurface(cornerRadius: cornerRadius)
+        .overlay(CornerBrackets().stroke(FerryTheme.accent.opacity(0.6)).allowsHitTesting(false))
     }
 }
 
 /// Glass background for arbitrary views.
 struct GlassSurface: ViewModifier {
-    var cornerRadius: CGFloat = 14
+    var cornerRadius: CGFloat = 4
     var fill: Color = Stage.glassFill
 
     func body(content: Content) -> some View {
@@ -160,7 +161,7 @@ struct GlassSurface: ViewModifier {
 }
 
 extension View {
-    func glassSurface(cornerRadius: CGFloat = 14, fill: Color = Stage.glassFill) -> some View {
+    func glassSurface(cornerRadius: CGFloat = 4, fill: Color = Stage.glassFill) -> some View {
         modifier(GlassSurface(cornerRadius: cornerRadius, fill: fill))
     }
 }
@@ -244,7 +245,7 @@ private struct GlassButtonBody: View {
             .frame(minWidth: height, minHeight: height)
             .background(background)
             .overlay(
-                RoundedRectangle(cornerRadius: height * 0.32, style: .continuous)
+                CircuitShape(cut: 7)
                     .strokeBorder(
                         kind == .glow ? Color.white.opacity(0.20) : (hovering ? Stage.controlStroke.opacity(1.6) : Stage.controlStroke),
                         lineWidth: 1
@@ -252,7 +253,7 @@ private struct GlassButtonBody: View {
             )
             .scaleEffect(configuration.isPressed ? 0.96 : 1)
             .opacity(isEnabled ? 1 : 0.4)
-            .contentShape(RoundedRectangle(cornerRadius: height * 0.32, style: .continuous))
+            .contentShape(CircuitShape(cut: 7))
             .onHover { hovering = $0 && isEnabled }
             .animation(FerryMotion.animation(FerryMotion.quick), value: hovering)
             .animation(FerryMotion.animation(FerryMotion.quick), value: configuration.isPressed)
@@ -268,7 +269,7 @@ private struct GlassButtonBody: View {
 
     @ViewBuilder
     private var background: some View {
-        let shape = RoundedRectangle(cornerRadius: height * 0.32, style: .continuous)
+        let shape = CircuitShape(cut: 7)
         switch kind {
         case .glow:
             shape.fill(hue.bottom).brightness(configuration.isPressed ? -0.06 : (hovering ? 0.05 : 0))
@@ -553,17 +554,20 @@ struct GlassToggle: View {
             }
         } label: {
             ZStack(alignment: isOn ? .trailing : .leading) {
-                Capsule()
-                    .fill(isOn ? FerryTheme.accent : Stage.controlHover)
-                    .overlay(Capsule().strokeBorder(isOn ? Color.white.opacity(0.25) : Stage.controlStroke, lineWidth: 1))
-                Circle()
-                    .fill(.white)
-                    .frame(width: 18, height: 18)
-                    .padding(2)
-                    .shadow(color: .black.opacity(0.25), radius: 1.5, y: 1)
+                RoundedRectangle(cornerRadius: 2)
+                    .fill(Stage.background)
+                    .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(isOn ? FerryTheme.accent.opacity(0.5) : Stage.controlStroke))
+                HStack(spacing: 2) {
+                    ForEach(0..<3, id: \.self) { _ in
+                        Rectangle().frame(width: 4, height: 13).rotationEffect(.degrees(10))
+                    }
+                }
+                .foregroundStyle(isOn ? FerryTheme.accent : Stage.textTertiary)
+                .shadow(color: FerryTheme.accent.opacity(isOn ? 0.45 : 0), radius: 3)
+                .padding(5)
             }
-            .frame(width: 38, height: 22)
-            .contentShape(Capsule())
+            .frame(width: 45, height: 23)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .opacity(isEnabled ? 1 : 0.4)

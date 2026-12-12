@@ -29,7 +29,8 @@ let package = Package(
         .target(
             name: "FerryApp",
             dependencies: ["FerryCore"],
-            path: "Sources/FerryApp"
+            path: "Sources/FerryApp",
+            resources: [.copy("../../Resources/VT-Hologram.png")]
         ),
         .executableTarget(
             name: "Ferry",

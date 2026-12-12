@@ -175,8 +175,8 @@ public enum AppUpdateError: LocalizedError, Equatable, Sendable {
             )
         case .bundleIdentifierMismatch:
             return FerryLocalization.text(
-                zh: "下载的应用包标识与 Ferry 不匹配，已中止安装。",
-                en: "Downloaded app bundle identifier does not match Ferry. Installation aborted.",
+                zh: "下载的应用包标识与当前应用不匹配，已中止安装。",
+                en: "Downloaded app bundle identifier does not match the installed app. Installation aborted.",
                 in: lang
             )
         case .extractionFailed(let detail):

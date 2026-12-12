@@ -18,6 +18,7 @@ public enum SettingsPane: String, CaseIterable, Identifiable, Sendable {
 @MainActor
 @Observable
 public final class SettingsUIState {
+    var previewAction: GlobalHotkeyAction = .quickTranslate
     var onReturnToTranslation: () -> Void = {}
     public var selectedPane: SettingsPane = .models
     public var selectedProviderTab: ProviderKind
@@ -45,7 +46,7 @@ public struct SettingsView: View {
     public var onTriggerScreenshotOCR: () -> Void
     @Bindable public var uiState: SettingsUIState
 
-    public static let windowSize = CGSize(width: 854, height: 630)
+    public static let windowSize = CGSize(width: 1010, height: 682)
 
     public init(
         settingsStore: SettingsStore,
@@ -128,10 +129,9 @@ public struct SettingsView: View {
         }
         .padding(.top, 65)
         .padding(.horizontal, 12)
-        .padding(.bottom, 128)
-        .frame(width: 202)
+        .padding(.bottom, 24)
+        .frame(width: 238)
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(alignment: .bottom) { FerryLandscape() }
         .background(Stage.sidebarFill)
         .overlay(alignment: .trailing) {
             Rectangle().fill(Stage.hairline).frame(width: 1)
@@ -158,7 +158,9 @@ public struct SettingsView: View {
             .padding(.bottom, 28)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .background(CircuitGrid())
         .id(uiState.selectedPane)
+        .transition(.opacity.combined(with: .offset(x: 12)))
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
@@ -166,7 +168,13 @@ public struct SettingsView: View {
         HStack {
             Text(pane.title(in: lang))
                 .font(.system(size: 22, weight: .semibold))
-            Spacer()
+            if lang == .zhHans {
+                Text(pane.title(in: .en).uppercased())
+                    .font(.system(size: 10, design: .monospaced))
+                    .tracking(1.4)
+                    .foregroundStyle(Stage.textSecondary)
+            }
+            Rectangle().fill(Stage.hairline).frame(height: 1)
             Button(action: uiState.onReturnToTranslation) {
                 Label(l10n.backToTranslation, systemImage: "arrow.left")
             }
@@ -208,6 +216,7 @@ public struct SettingsView: View {
                 GlassCard {
                     GlassRow(title: "API Key") {
                         GlassField(placeholder: "sk-…", text: apiKeyBinding(for: provider), secure: true)
+                            .id(provider)
                             .frame(width: 320)
                     }
 
@@ -303,7 +312,7 @@ public struct SettingsView: View {
                         Text(uiState.isTestingConnection ? l10n.testingConnection : l10n.testConnection)
                     }
                 }
-                .buttonStyle(GlassButtonStyle(height: 30))
+                .buttonStyle(GlassButtonStyle(kind: .glow, height: 30))
                 .disabled(uiState.isTestingConnection)
             }
             if let message = uiState.testStatusMessage {
@@ -430,6 +439,7 @@ public struct SettingsView: View {
 
         return VStack(alignment: .leading, spacing: 17) {
             paneHeader(.shortcut)
+            KeyboardPreview(settings: settingsStore.settings, action: $uiState.previewAction)
 
             VStack(alignment: .leading, spacing: 8) {
                 GlassLabel(l10n.quickLaunchSectionLabel)
@@ -448,6 +458,7 @@ public struct SettingsView: View {
                                         set: { settingsStore.settings.quickTranslateShortcut = $0 }
                                     ),
                                     onRecordingChange: { recording in
+                                        if recording { uiState.previewAction = .quickTranslate }
                                         hotkeyService.setPaused(recording)
                                     }
                                 )
@@ -480,6 +491,7 @@ public struct SettingsView: View {
                                         set: { settingsStore.settings.mainWindowShortcut = $0 }
                                     ),
                                     onRecordingChange: { recording in
+                                        if recording { uiState.previewAction = .mainWindow }
                                         hotkeyService.setPaused(recording)
                                     }
                                 )
@@ -529,15 +541,13 @@ public struct SettingsView: View {
                     }
                     GlassRow(title: l10n.doubleCopyInterval, caption: l10n.doubleCopyIntervalCaption, divider: false) {
                         HStack(spacing: 10) {
-                            Slider(
+                            SegmentedMeter(
                                 value: Binding(
                                     get: { Double(settingsStore.settings.doubleCopyIntervalMs) },
-                                    set: { settingsStore.settings.doubleCopyIntervalMs = Int(($0 / 25).rounded() * 25) }
+                                    set: { settingsStore.settings.doubleCopyIntervalMs = Int($0.rounded()) }
                                 ),
-                                in: 250...700
+                                range: 250...700, step: 25, label: l10n.doubleCopyInterval
                             )
-                            .controlSize(.small)
-                            .frame(width: 170)
                             Text("\(settingsStore.settings.doubleCopyIntervalMs) ms")
                                 .font(.system(size: 12, design: .monospaced))
                                 .foregroundStyle(Stage.textSecondary)
@@ -575,6 +585,7 @@ public struct SettingsView: View {
                                     set: { settingsStore.settings.selectionShortcut = $0 }
                                 ),
                                 onRecordingChange: { recording in
+                                    if recording { uiState.previewAction = .selectionTranslate }
                                     hotkeyService.setPaused(recording)
                                 }
                             )
@@ -625,6 +636,7 @@ public struct SettingsView: View {
                                     set: { settingsStore.settings.screenshotOCRShortcut = $0 }
                                 ),
                                 onRecordingChange: { recording in
+                                    if recording { uiState.previewAction = .screenshotOCR }
                                     hotkeyService.setPaused(recording)
                                 }
                             )
@@ -784,29 +796,22 @@ public struct SettingsView: View {
         VStack(alignment: .leading, spacing: 17) {
             paneHeader(.general)
 
-            GlassCard {
-                GlassRow(title: l10n.appearance) {
-                    GlassSegmented(
-                        items: AppearanceMode.allCases,
-                        selection: Binding(
-                            get: { settingsStore.settings.appearance },
-                            set: { newValue in
-                                settingsStore.settings.appearance = newValue
-                                FerryAppearance.apply(newValue)
-                            }
-                        ),
-                        title: { $0.displayName(in: lang) },
-                        systemImage: { mode in
-                            switch mode {
-                            case .system: return "circle.lefthalf.filled"
-                            case .light: return "sun.max.fill"
-                            case .dark: return "moon.fill"
-                            }
-                        }
-                    )
-                    .frame(width: 300)
+            HStack(spacing: 10) {
+                ForEach([AppearanceMode.dark, .light, .system]) { mode in
+                    PreviewTile(selected: settingsStore.settings.appearance == mode) {
+                        settingsStore.settings.appearance = mode
+                        FerryAppearance.apply(mode)
+                    } preview: {
+                        ThemePreview(mode: mode)
+                    } label: {
+                        Text(mode.displayName(in: lang))
+                    }
                 }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(l10n.appearance)
 
+            GlassCard {
                 GlassRow(
                     title: l10n.interfaceLanguage,
                     caption: settingsStore.settings.language == .system ? l10n.systemLanguageCaption(lang) : nil
@@ -955,15 +960,10 @@ public struct SettingsView: View {
     private var rateRow: some View {
         GlassRow(title: l10n.speechRate) {
             HStack(spacing: 10) {
-                Slider(
-                    value: Binding(
-                        get: { settingsStore.settings.speech.rate },
-                        set: { settingsStore.settings.speech.rate = ($0 / 0.05).rounded() * 0.05 }
-                    ),
-                    in: 0.7...1.5
-                )
-                .controlSize(.small)
-                .frame(width: 150)
+                SegmentedMeter(value: Binding(
+                    get: { settingsStore.settings.speech.rate },
+                    set: { settingsStore.settings.speech.rate = $0 }
+                ), range: 0.7...1.5, step: 0.05, label: l10n.speechRate)
                 Text(String(format: "%.2f×", settingsStore.settings.speech.rate))
                     .font(.system(size: 12, design: .monospaced))
                     .foregroundStyle(Stage.textSecondary)
@@ -1234,13 +1234,13 @@ public struct SettingsView: View {
                         previewButton(
                             id: "settings-preview-en",
                             label: "English",
-                            text: "Serendipity is the joy of discovering something wonderful by chance.",
+                            text: L10n(.en).previewPhrase,
                             hint: .en
                         )
                         previewButton(
                             id: "settings-preview-zh",
                             label: "中文",
-                            text: "渡 Ferry，轻量优雅的桌面大模型翻译工具。",
+                            text: L10n(.zhHans).previewPhrase,
                             hint: .zhCN
                         )
                     }
@@ -1319,15 +1319,17 @@ public struct SettingsView: View {
         let config = config(for: provider)
 
         Task {
+            defer { uiState.isTestingConnection = false }
             do {
                 let result = try await translatorService.testConnection(config: config)
+                guard uiState.selectedProviderTab == provider else { return }
                 uiState.testStatusSuccess = true
                 uiState.testStatusMessage = "Hello → \(result)"
             } catch {
+                guard uiState.selectedProviderTab == provider else { return }
                 uiState.testStatusSuccess = false
                 uiState.testStatusMessage = error.localizedDescription
             }
-            uiState.isTestingConnection = false
         }
     }
 }
@@ -1360,10 +1362,14 @@ private struct SidebarItem: View {
             }
             .padding(.horizontal, 8)
             .frame(height: 40)
-            .background(
-                selected ? FerryTheme.accent.opacity(0.12) : (hovering ? Stage.controlHover : .clear),
-                in: RoundedRectangle(cornerRadius: 9)
-            )
+            .background(hovering ? Stage.controlHover : .clear)
+            .background {
+                if selected {
+                    LinearGradient(colors: [FerryTheme.accent.opacity(0.16), .clear], startPoint: .leading, endPoint: .trailing)
+                        .overlay(alignment: .leading) { Rectangle().fill(FerryTheme.accent).frame(width: 2) }
+                        .transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .leading)))
+                }
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(PressScaleStyle())
@@ -1380,33 +1386,27 @@ private struct ProviderTile: View {
     let configured: Bool
     let selected: Bool
     let action: () -> Void
-    @ViewState private var hovering = false
     @Environment(\.appLanguage) private var appLanguage
 
     var body: some View {
         let l10n = L10n(appLanguage)
-        Button(action: action) {
-            HStack(spacing: 8) {
-                ProviderBrandBadge(kind: kind, size: 25)
-                Text(kind.shortName(in: appLanguage))
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(selected ? FerryTheme.accentText : .primary)
-                    .lineLimit(1)
-                Circle()
-                    .fill(configured ? Stage.ok : Stage.controlStroke)
-                    .frame(width: 6, height: 6)
+        PreviewTile(tint: kind.tint, selected: selected, action: action) {
+            ProviderDiagram(kind: kind)
+        } label: {
+            ProviderBrandBadge(kind: kind, size: 21)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text(kind.shortName(in: appLanguage))
+                    Circle().fill(configured ? Stage.ok : Stage.controlStroke).frame(width: 6, height: 6)
+                }
+                Text(model.isEmpty ? l10n.model : model)
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(selected ? kind.tint : Stage.textSecondary)
+                    .truncationMode(.middle)
             }
-            .frame(maxWidth: .infinity, minHeight: 50)
-            .background(selected ? Stage.resultFill : (hovering ? Stage.glassFill : Stage.background),
-                        in: RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(selected ? FerryTheme.accent : Stage.hairline))
-            .help(configured ? "\(l10n.keyConfigured) · \(model)" : l10n.keyMissing)
-            .contentShape(Rectangle())
+            .lineLimit(1)
         }
-        .buttonStyle(PressScaleStyle())
-        .onHover { hovering = $0 }
-        .animation(FerryMotion.animation(FerryMotion.quick), value: hovering)
-        .animation(FerryMotion.animation(FerryMotion.spring), value: selected)
+        .help(configured ? "\(l10n.keyConfigured) · \(model)" : l10n.keyMissing)
     }
 }
 

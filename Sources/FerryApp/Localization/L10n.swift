@@ -37,19 +37,25 @@ struct L10n: Sendable {
 
     // MARK: - Brand & Windows
 
-    var brandName: String { t(zh: "渡 Ferry", en: "Ferry") }
-    var settingsWindowTitle: String { t(zh: "渡 Ferry 设置", en: "Ferry Settings") }
+    var brandName: String { t(zh: "虚拟翻译官", en: "Virtual Translator") }
+    var ready: String { t(zh: "就绪", en: "Ready") }
+    var speaking: String { t(zh: "朗读中", en: "Speaking") }
+    var highlightChanges: String { t(zh: "高亮差异", en: "Highlight differences") }
+    var collapseWidget: String { t(zh: "收起桌面助手", en: "Collapse assistant") }
+    var expandWidget: String { t(zh: "展开桌面助手", en: "Expand assistant") }
+    var previewPhrase: String { t(zh: "虚拟翻译官，随时为你翻译和润色。", en: "Virtual Translator is ready to translate and polish your writing.") }
+    var settingsWindowTitle: String { t(zh: "\(brandName) 设置", en: "\(brandName) Settings") }
     var statusItemTooltip: String {
-        t(zh: "渡 Ferry（左键快译，右键菜单）", en: "Ferry (Left-click: Quick Translate, Right-click: Menu)")
+        t(zh: "\(brandName)（左键快译，右键菜单）", en: "\(brandName) (Left-click: Quick Translate, Right-click: Menu)")
     }
     func statusItemUpdateTooltip(_ version: String) -> String {
-        t(zh: "渡 Ferry（新版本 v\(version) 已就绪，点击更新）", en: "Ferry (v\(version) ready to install)")
+        t(zh: "\(brandName)（新版本 v\(version) 已就绪，点击更新）", en: "\(brandName) (v\(version) ready to install)")
     }
 
     // MARK: - Menus (AppKit)
 
     var menuSettings: String { t(zh: "设置…", en: "Settings…") }
-    var menuQuitApp: String { t(zh: "退出 渡 Ferry", en: "Quit Ferry") }
+    var menuQuitApp: String { t(zh: "退出\(brandName)", en: "Quit \(brandName)") }
     var menuEdit: String { t(zh: "编辑", en: "Edit") }
     var menuUndo: String { t(zh: "撤销", en: "Undo") }
     var menuRedo: String { t(zh: "重做", en: "Redo") }
@@ -135,7 +141,6 @@ struct L10n: Sendable {
     }
     var settings: String { t(zh: "设置", en: "Settings") }
     var settingsShortcutHelp: String { t(zh: "设置 (⌘,)", en: "Settings (⌘,)") }
-    var quitFerry: String { t(zh: "退出 Ferry", en: "Quit Ferry") }
     var openSettings: String { t(zh: "去设置", en: "Open Settings") }
     var openSettingsForAPIKey: String { t(zh: "打开设置配置 API Key", en: "Open Settings for API Key") }
     var show: String { t(zh: "显示", en: "Show") }
@@ -301,9 +306,9 @@ struct L10n: Sendable {
 
     func settingsPaneTitle(_ pane: SettingsPane) -> String {
         switch pane {
-        case .models: return t(zh: "模型", en: "Models")
+        case .models: return t(zh: "模型服务", en: "Model Services")
         case .shortcut: return t(zh: "快捷键", en: "Shortcuts")
-        case .general: return t(zh: "通用", en: "General")
+        case .general: return t(zh: "通用设置", en: "General")
         }
     }
 
@@ -364,7 +369,7 @@ struct L10n: Sendable {
     }
     var resetDefaultMainWindowShortcutHelp: String { t(zh: "恢复默认 (⌥⇧F)", en: "Reset to Default (⌥⇧F)") }
     var shortcutDuplicateWarning: String {
-        t(zh: "该快捷键与 Ferry 内的另一项快捷键重复，请修改其中一项。", en: "This shortcut duplicates another Ferry shortcut. Please choose another combo.")
+        t(zh: "应用内已有相同的快捷键，请更换组合。", en: "This shortcut duplicates another shortcut in this app. Please choose another combo.")
     }
 
     var doubleCopySectionLabel: String { t(zh: "划词翻译", en: "SELECTION TRANSLATION") }
@@ -412,8 +417,8 @@ struct L10n: Sendable {
     }
     var screenRecordingTroubleshootTip: String {
         t(
-            zh: "开启「屏幕录制」权限后，如果截图仍看不到窗口内容，请退出并重新打开 Ferry。",
-            en: "After enabling Screen Recording, quit and reopen Ferry if app windows still don't appear in captures."
+            zh: "开启「屏幕录制」权限后，如果截图仍看不到窗口内容，请退出并重新打开\(brandName)。",
+            en: "After enabling Screen Recording, quit and reopen \(brandName) if app windows still don't appear in captures."
         )
     }
     var grantedPill: String { t(zh: "已授权", en: "Granted") }
@@ -423,8 +428,8 @@ struct L10n: Sendable {
     var requestAccess: String { t(zh: "请求授权", en: "Request Access") }
     var accessibilityTroubleshootTip: String {
         t(
-            zh: "已勾选仍显示未授权？在列表里删掉 Ferry，再重新添加。",
-            en: "Still not granted after enabling? Remove Ferry from the list and add it again."
+            zh: "已勾选仍显示未授权？在列表里移除\(brandName)，再重新添加。",
+            en: "Still not granted after enabling? Remove \(brandName) from the list and add it again."
         )
     }
     var clipboardPrivacyNote: String {
@@ -448,11 +453,11 @@ struct L10n: Sendable {
         t(zh: "登录 macOS 时自动在菜单栏启动", en: "Start automatically in the menu bar when you log in")
     }
     var launchAtLoginNeedsApprovalCaption: String {
-        t(zh: "请在「系统设置 → 登录项」中允许 Ferry", en: "Allow Ferry in System Settings → Login Items")
+        t(zh: "请在「系统设置 → 登录项」中允许\(brandName)", en: "Allow \(brandName) in System Settings → Login Items")
     }
     var openLoginItems: String { t(zh: "登录项设置", en: "Login Items") }
     var launchAtLoginRequiresAppBundle: String {
-        t(zh: "请从 Ferry.app 运行后再开启开机自动启动。", en: "Run Ferry from Ferry.app to enable Launch at Login.")
+        t(zh: "请从 Ferry.app 运行后再开启开机自动启动。", en: "Run \(brandName) from Ferry.app to enable Launch at Login.")
     }
     func launchAtLoginFailed(_ error: String) -> String {
         t(zh: "设置开机启动失败：\(error)", en: "Failed to update Launch at Login: \(error)")

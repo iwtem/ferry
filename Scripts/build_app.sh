@@ -36,6 +36,15 @@ rm -rf "$APP_BUNDLE"
 mkdir -p "$MACOS_DIR" "$RESOURCES_DIR"
 cp "$BIN_PATH" "$MACOS_DIR/$APP_NAME"
 chmod +x "$MACOS_DIR/$APP_NAME"
+ditto "${BIN_PATH:h}/Ferry_FerryApp.bundle" "$RESOURCES_DIR/Ferry_FerryApp.bundle"
+for lang in en zh-Hans; do
+    name="Virtual Translator"
+    if [[ "$lang" == zh-Hans ]]; then
+        name="虚拟翻译官"
+    fi
+    mkdir -p "$RESOURCES_DIR/$lang.lproj"
+    printf '"CFBundleDisplayName" = "%s";\n"CFBundleName" = "%s";\n' "$name" "$name" > "$RESOURCES_DIR/$lang.lproj/InfoPlist.strings"
+done
 
 # Generate native macOS HIG squircle AppIcon.icns from Resources/AppIconMaster.png
 # (regenerate the master with: swift Scripts/render_app_icon.swift Resources/AppIconMaster.png)
@@ -181,7 +190,7 @@ cat > "$CONTENTS_DIR/Info.plist" <<PLIST
     <key>CFBundleDevelopmentRegion</key>
     <string>en</string>
     <key>CFBundleDisplayName</key>
-    <string>渡 Ferry</string>
+    <string>Virtual Translator</string>
     <key>CFBundleExecutable</key>
     <string>$APP_NAME</string>
     <key>CFBundleIconFile</key>
@@ -192,7 +201,7 @@ cat > "$CONTENTS_DIR/Info.plist" <<PLIST
     <string>6.0</string>
     <key>CFBundleLocalizations</key>
     <array>
-        <string>zh_CN</string>
+        <string>zh-Hans</string>
         <string>en</string>
     </array>
     <key>CFBundleName</key>

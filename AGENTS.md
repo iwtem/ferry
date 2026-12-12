@@ -1,8 +1,10 @@
-# AGENTS.md — 渡 Ferry Project Guide
+# AGENTS.md — 虚拟翻译官 Virtual Translator
 
-This repository contains **渡 Ferry**, a lightweight native macOS menu-bar LLM translator built with **Swift 6 + SwiftUI + AppKit** via pure Swift Package Manager (no Xcode project, zero third-party dependencies, macOS 14+).
+This repository contains **虚拟翻译官 Virtual Translator**, a lightweight native macOS menu-bar LLM translator built with **Swift 6 + SwiftUI + AppKit** via pure Swift Package Manager (no Xcode project, zero third-party dependencies, macOS 14+). Keep `Ferry.app`, `com.iwtem.Ferry`, and existing storage paths stable across updates.
 
 Follow these conventions when developing, testing, or releasing changes.
+
+**Default delivery** — Commit and push completed project changes. For completed app changes, also publish a signed GitHub Release and send the update notification following section 4. The user has authorized this workflow by default for this repository. Follow any narrower instructions in the current task, such as a local-only change, a design preview, or a request to hold the release.
 
 ---
 
@@ -50,8 +52,8 @@ swift test -Xswiftc -plugin-path -Xswiftc /Library/Developer/CommandLineTools/us
 Ferry includes a built-in headless snapshot renderer (`Sources/FerryApp/System/UISnapshot.swift`):
 ```bash
 swift build
-.build/debug/Ferry --ui-snapshot /tmp/ferry-ui-en --lang en
-.build/debug/Ferry --ui-snapshot /tmp/ferry-ui-zh --lang zh
+.build/debug/Ferry --ui-snapshot "$PWD/.tmp/ferry-ui-en" --lang en
+.build/debug/Ferry --ui-snapshot "$PWD/.tmp/ferry-ui-zh" --lang zh
 ```
 Inspect the generated `main-light.png`, `main-dark.png`, `popover-light.png`, and `settings-*.png` images in both English and Chinese before releasing UI changes.
 
@@ -70,7 +72,7 @@ Ferry has a built-in GitHub Releases auto-updater (`AppUpdateService`) with:
 - ETag conditional polling fallback (`304` does not consume GitHub API quota)
 - Automatic background download + SHA-256 verification + atomic `.app` swap & relaunch
 
-When the user asks to **release / publish a new version** so installed Ferry apps receive an automatic update, follow this exact order:
+Run this workflow once per completed app task without waiting for a separate release request. Use the next available patch version unless the user specifies a version. Check `VERSION`, the latest GitHub Release, the remote tag and `origin/main` first. If a step fails, resolve it before continuing and resume from the last successful step.
 
 1. **Verify before packaging**
    - Run unit tests (`swift test`) and UI snapshots (if UI changed).
@@ -87,25 +89,29 @@ When the user asks to **release / publish a new version** so installed Ferry app
 3. **Commit and push `main` BEFORE creating the GitHub Release**
    *(Ensures git tag `v<x.y.z>` points to the exact release commit including the updated `VERSION` file.)*
    ```bash
-   git add -A
+   git add -- <task-files> VERSION
+   git diff --cached --check
+   git diff --cached --stat
    git commit -m "Release v<x.y.z>: <concise summary>"
    git push origin main
    ```
 4. **Publish GitHub Release `v<x.y.z>`**
    Upload **both** the `.zip` and `.sha256` assets, and include the `SHA-256` hash in the release notes:
    ```bash
-   gh release create v<x.y.z> \
+   gh release create v<x.y.z> --target "$(git rev-parse HEAD)" \
      dist/Ferry-<x.y.z>.zip \
      dist/Ferry-<x.y.z>.zip.sha256 \
-     --title "渡 Ferry v<x.y.z>" \
-     --notes "<release notes>\n\nSHA-256: \`<sha256>\`"
+     --title "虚拟翻译官 Virtual Translator v<x.y.z>" \
+     --notes-file .tmp/release-notes.md
    ```
+   Verify the latest published release points at the pushed commit and contains both assets with the expected checksum.
 5. **Broadcast Real-Time SSE Update Push**
    Immediately notify all online Ferry clients to check GitHub Releases and start background download:
    ```bash
    curl -fsSL -X POST \
-     -H "Title: Ferry v<x.y.z>" \
+     -H "Title: Virtual Translator v<x.y.z>" \
      -d "<x.y.z>" \
      https://ntfy.sh/ferry-releases-iwtem-v1
    ```
    *(Security note: the SSE message is only a wake-up signal; clients always verify version, download exclusively from `https://api.github.com/repos/iwtem/ferry/releases/latest`, check SHA-256, and verify `CFBundleIdentifier == com.iwtem.Ferry`.)*
+6. **Report delivery** — Include the commit, release URL and notification status. Distinguish notification acceptance from client installation.

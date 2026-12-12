@@ -129,11 +129,35 @@ private struct HoverIconBody: View {
 // MARK: - Panel surfaces
 
 struct ResultSurface: ViewModifier {
+    var input = false
+    var active = false
+    @Environment(\.accessibilityReduceMotion) private var reduced
+
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 13, style: .continuous)
+        let shape = CircuitShape()
         content
-            .background(Stage.resultFill, in: shape)
-            .overlay(shape.strokeBorder(FerryTheme.accent.opacity(0.15), lineWidth: 1))
+            .background(input ? Stage.glassFill : Stage.resultFill)
+            .overlay(alignment: .topLeading) {
+                Rectangle().fill(input ? Stage.textTertiary : FerryTheme.accent)
+                    .frame(width: active ? 78 : 38, height: 2)
+                    .shadow(color: FerryTheme.accent.opacity(active ? 0.9 : 0.2), radius: 4)
+            }
+            .overlay(alignment: .top) {
+                if active && !reduced {
+                    GeometryReader { proxy in
+                        LinearGradient(colors: [.clear, FerryTheme.accent, .clear], startPoint: .leading, endPoint: .trailing)
+                            .frame(width: 105, height: 2)
+                            .shadow(color: FerryTheme.accent, radius: 4)
+                            .phaseAnimator([false, true]) { light, trailing in
+                                light.offset(x: trailing ? proxy.size.width : -105)
+                            } animation: { _ in .easeInOut(duration: 1.35) }
+                    }
+                    .allowsHitTesting(false)
+                }
+            }
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(active ? FerryTheme.accent : input ? Stage.controlStroke : FerryTheme.accent.opacity(0.42)))
+            .animation(FerryMotion.animation(FerryMotion.quick), value: active)
     }
 }
 

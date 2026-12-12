@@ -15,7 +15,7 @@ public struct MenuBarPopoverView: View {
     /// Reports the panel's natural height so the host window can follow the content.
     public var onHeightChange: (CGFloat) -> Void = { _ in }
 
-    static let width: CGFloat = 420
+    static let width: CGFloat = 465
     /// The translation text area fits its content between these heights, then scrolls.
     private static let outputTextMinHeight: CGFloat = 42
     private static let outputTextMaxHeight: CGFloat = 290
@@ -39,6 +39,7 @@ public struct MenuBarPopoverView: View {
         session.errorMessage == nil && hasResult
     }
 
+    @ViewState private var highlight = true
     private var lang: ResolvedAppLanguage { settingsStore.resolvedLanguage }
     private var l10n: L10n { L10n(lang) }
 
@@ -53,6 +54,9 @@ public struct MenuBarPopoverView: View {
             }
             controlRow
             inputCard
+                .padding(6)
+                .modifier(ResultSurface(input: true, active: session.isRecognizingOCR))
+            SignalWave(state: state).frame(height: 15).padding(.vertical, -5)
             outputCard
             if session.isComparing {
                 comparisonCard
@@ -71,6 +75,7 @@ public struct MenuBarPopoverView: View {
         .background(Stage.background)
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .tint(FerryTheme.accent)
+        .animation(FerryMotion.animation(.easeInOut(duration: 0.23)), value: session.isComparing)
         .ferryLocalized(lang)
         .onChange(of: hasSource) { wasNonEmpty, isNowNonEmpty in
             if wasNonEmpty && !isNowNonEmpty {
@@ -81,17 +86,31 @@ public struct MenuBarPopoverView: View {
 
     // MARK: - Header
 
+    private var state: AssistantState { AssistantState(session, speechService, prefix: "popover-") }
+
     private var headerBar: some View {
         let ocrHelp = settingsStore.settings.screenshotOCREnabled
             ? l10n.screenshotOCRShortcutTooltip(settingsStore.settings.screenshotOCRShortcut.displayString)
             : l10n.screenshotOCRTooltip
 
         return HStack(spacing: 2) {
-            FerryMark()
-                .padding(.trailing, 6)
-
-            ModelMenu(settingsStore: settingsStore, onOpenSettings: onOpenSettings, compact: true)
-                .frame(maxWidth: 154, alignment: .leading)
+            Hologram(size: 39, state: state)
+                .contentShape(Circle())
+                .contextMenu {
+                    Button(l10n.openInMainWindowTooltip, action: onOpenMainWindow)
+                    Button(l10n.miniWidgetTooltip, action: onToggleDesktopWidget)
+                    Button(l10n.screenshotOCRTooltip, action: onScreenshotOCR)
+                    Button(l10n.menuSettings, action: onOpenSettings)
+                    Divider()
+                    Button(l10n.menuQuitApp, action: onQuit)
+                }
+            VStack(alignment: .leading, spacing: 1) {
+                ModelMenu(settingsStore: settingsStore, onOpenSettings: onOpenSettings, compact: true)
+                Text(state.title(l10n))
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(Stage.textSecondary)
+                    .padding(.leading, 9)
+            }
 
             Spacer(minLength: 4)
 
@@ -99,7 +118,7 @@ public struct MenuBarPopoverView: View {
             headerButton(.pictureInPicture2, help: l10n.miniWidgetTooltip, action: onToggleDesktopWidget)
             headerButton(.maximize2, help: l10n.openInMainWindowTooltip, action: onOpenMainWindow)
             headerButton(.settings, help: l10n.settings, action: onOpenSettings)
-            headerButton(.logOut, help: l10n.quitFerry, action: onQuit)
+            headerButton(.logOut, help: l10n.menuQuitApp, action: onQuit)
         }
     }
 
@@ -193,21 +212,9 @@ public struct MenuBarPopoverView: View {
 
     private var controlRow: some View {
         HStack(spacing: 6) {
-            ModePickerControl(selection: session.modeSelection, compact: true)
-            LanguagePickerControl(selection: session.targetLanguageSelection, compact: true)
-
+            LanguagePair(session: session)
             Spacer(minLength: 4)
-
-            if hasResult && !session.isTranslating {
-                Button {
-                    session.swapWithTranslation()
-                } label: {
-                    LucideIcon(.arrowUpDown, size: 14)
-                }
-                .buttonStyle(GhostIconStyle(size: 24))
-                .help(l10n.swapPopoverTooltip)
-                .accessibilityLabel(l10n.swapPopoverTooltip)
-            }
+            ModePickerControl(selection: session.modeSelection, compact: true)
         }
     }
 
@@ -228,12 +235,10 @@ public struct MenuBarPopoverView: View {
                 .padding(.top, 9)
             } else {
                 HStack(spacing: 5) {
-                    Circle()
-                        .fill(FerryTheme.accent)
-                        .frame(width: 5.5, height: 5.5)
+                    ProviderSymbol(kind: session.effectiveResultModel.provider)
                     Text(session.effectiveResultModel.model)
                         .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(session.effectiveResultModel.provider.tint)
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Spacer()
@@ -261,12 +266,8 @@ public struct MenuBarPopoverView: View {
                         }
                         .padding(.vertical, 4)
                     } else if hasResult {
-                        StructuredResultView(
-                            text: session.translatedText,
-                            fontSize: 16,
-                            lineSpacing: 4,
-                            showRawMarkdown: session.showRawMarkdown
-                        )
+                        ComparisonText(session: session, secondary: false, highlight: highlight,
+                                       fontSize: 16, lineSpacing: 4)
                     } else if !settingsStore.hasActiveAPIKey {
                         VStack(spacing: 10) {
                             HueOrb(systemName: "key.fill", hue: .amber, size: 40)
@@ -349,12 +350,13 @@ public struct MenuBarPopoverView: View {
                 .padding(.bottom, 6)
             }
         }
-        .modifier(ResultSurface())
+        .modifier(ResultSurface(active: session.isTranslating))
     }
 
     private var comparisonCard: some View {
         VStack(spacing: 0) {
             HStack(spacing: 5) {
+                if session.canHighlight { DifferenceToggle(enabled: $highlight) }
                 ComparisonModelPicker(
                     session: session,
                     settingsStore: settingsStore,
@@ -401,12 +403,8 @@ public struct MenuBarPopoverView: View {
                         }
                         .padding(.vertical, 4)
                     } else if hasComparisonResult {
-                        StructuredResultView(
-                            text: session.comparisonText,
-                            fontSize: 15,
-                            lineSpacing: 3.5,
-                            showRawMarkdown: session.showRawMarkdown
-                        )
+                        ComparisonText(session: session, secondary: true, highlight: highlight,
+                                       fontSize: 15, lineSpacing: 3.5)
                     } else {
                         Text(l10n.emptyTranslation)
                             .font(.system(size: 13.5))
@@ -472,7 +470,7 @@ public struct MenuBarPopoverView: View {
             .padding(.horizontal, 6)
             .padding(.bottom, 6)
         }
-        .modifier(ResultSurface())
+        .modifier(ResultSurface(active: session.isComparisonTranslating))
     }
 }
 
