@@ -61,6 +61,14 @@ public struct SmartTextView: NSViewRepresentable {
         self.onSubmit = onSubmit
     }
 
+    private var usesPopoverColors = false
+
+    func popoverColors() -> Self {
+        var editor = self
+        editor.usesPopoverColors = true
+        return editor
+    }
+
     public func makeCoordinator() -> Coordinator {
         Coordinator(parent: self)
     }
@@ -85,8 +93,14 @@ public struct SmartTextView: NSViewRepresentable {
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineSpacing = fontSize * 0.24
         textView.defaultParagraphStyle = paragraph
-        textView.textColor = NSColor.labelColor
-        textView.insertionPointColor = NSColor.controlAccentColor
+        if usesPopoverColors {
+            textView.textColor = .adaptive(light: NSColor(hex: 0x122B3B), dark: NSColor(hex: 0xEBF6FA))
+            textView.placeholderColor = .adaptive(light: NSColor(hex: 0x6B8391), dark: NSColor(hex: 0x8FA8B5))
+            textView.insertionPointColor = NSColor(FerryTheme.accent)
+        } else {
+            textView.textColor = NSColor.labelColor
+            textView.insertionPointColor = NSColor.controlAccentColor
+        }
         textView.textContainerInset = NSSize(width: 4, height: 6)
         textView.isVerticallyResizable = true
         textView.isHorizontallyResizable = false
@@ -153,6 +167,7 @@ public struct SmartTextView: NSViewRepresentable {
 }
 
 final class SubmitHandlingTextView: NSTextView {
+    var placeholderColor = NSColor.placeholderTextColor
     var placeholderText: String = ""
     var submitOnEnter: Bool = true
     var preserveFormatting: Bool = true
@@ -174,7 +189,7 @@ final class SubmitHandlingTextView: NSTextView {
         super.draw(dirtyRect)
         if string.isEmpty && !placeholderText.isEmpty {
             let attributes: [NSAttributedString.Key: Any] = [
-                .foregroundColor: NSColor.placeholderTextColor,
+                .foregroundColor: placeholderColor,
                 .font: font ?? NSFont.systemFont(ofSize: 13.5)
             ]
             let inset = textContainerInset
@@ -279,6 +294,50 @@ public struct LanguagePickerControl: View {
     }
 }
 
+struct ProviderMenuItems: View {
+    let settingsStore: SettingsStore
+    let onOpenSettings: () -> Void
+
+    var body: some View {
+        let lang = settingsStore.resolvedLanguage
+        let l10n = L10n(lang)
+        ForEach(ProviderKind.allCases) { kind in
+            Button {
+                settingsStore.settings.activeProvider = kind
+            } label: {
+                if settingsStore.settings.activeProvider == kind {
+                    Label("\(kind.shortName(in: lang)) · \(settingsStore.profile(for: kind).effectiveModel)", systemImage: "checkmark")
+                } else {
+                    Text("\(kind.shortName(in: lang)) · \(settingsStore.profile(for: kind).effectiveModel)")
+                }
+            }
+        }
+        Divider()
+        Button(l10n.modelSettingsItem, action: onOpenSettings)
+    }
+}
+
+struct ModeMenuItems: View {
+    @Binding var selection: TranslationMode
+    @Environment(\.appLanguage) private var appLanguage
+
+    var body: some View {
+        ForEach(TranslationMode.allCases) { mode in
+            Button {
+                selection = mode
+            } label: {
+                HStack {
+                    Image(systemName: mode.symbolName)
+                    Text(mode.displayName(in: appLanguage))
+                    if mode == selection {
+                        Image(systemName: "checkmark")
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// Compact dropdown pill for choosing Translation vs. Writing modes (`标准翻译` / `地道润色` / `语法纠错` / `职场简洁` / `学术表达`).
 public struct ModePickerControl: View {
     @Binding public var selection: TranslationMode
@@ -293,19 +352,7 @@ public struct ModePickerControl: View {
     public var body: some View {
         let l10n = L10n(appLanguage)
         Menu {
-            ForEach(TranslationMode.allCases) { mode in
-                Button {
-                    selection = mode
-                } label: {
-                    HStack {
-                        Image(systemName: mode.symbolName)
-                        Text(mode.displayName(in: appLanguage))
-                        if mode == selection {
-                            Image(systemName: "checkmark")
-                        }
-                    }
-                }
-            }
+            ModeMenuItems(selection: $selection)
         } label: {
             HStack(spacing: 4) {
                 LucideIcon(selection.lucideIcon, size: 12.5)
@@ -378,19 +425,52 @@ public struct ModePillStrip: View {
     }
 }
 
+struct PopoverShortcut: View {
+    let icon: LucideIcon.Name
+    let title: String
+    let help: String
+    let action: () -> Void
+    @ViewState private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                LucideIcon(icon, size: 16)
+                Text(title).font(.system(size: 12, weight: .medium))
+            }
+            .foregroundStyle(hovering ? FerryTheme.accent : Stage.textSecondary)
+            .frame(height: 30).padding(.horizontal, 7)
+            .background(hovering ? FerryTheme.accent.opacity(0.09) : .clear, in: RoundedRectangle(cornerRadius: 7))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScaleStyle()).help(help)
+        .onHover { hovering = $0 }
+        .animation(FerryMotion.animation(FerryMotion.quick), value: hovering)
+    }
+}
+
 struct PasteTranslationButton: View {
     let session: TranslatorSession
     let preserveFormatting: Bool
     var onImage: ((CGImage) -> Void)?
+    var showsLabel = false
     @Environment(\.appLanguage) private var language
 
     var body: some View {
-        IconButton(icon: .clipboardPaste, help: L10n(language).pasteAndTranslateTooltip, size: 25) {
-            if let captured = RichClipboardService.readContent(from: .general, preserveFormatting: preserveFormatting) {
-                session.translate(content: captured)
-            } else if let onImage, let image = ScreenCaptureService.imageFromPasteboard() {
-                onImage(image)
-            }
+        let strings = L10n(language)
+        let help = onImage == nil ? strings.pasteTextAndTranslate : strings.pasteAndTranslateTooltip
+        if showsLabel {
+            PopoverShortcut(icon: .clipboardPaste, title: strings.menuPaste, help: help, action: paste)
+        } else {
+            IconButton(icon: .clipboardPaste, help: help, size: 25, action: paste)
+        }
+    }
+
+    private func paste() {
+        if let captured = RichClipboardService.readContent(from: .general, preserveFormatting: preserveFormatting) {
+            session.translate(content: captured)
+        } else if let onImage, let image = ScreenCaptureService.imageFromPasteboard() {
+            onImage(image)
         }
     }
 }
@@ -410,9 +490,11 @@ struct ResultHeading: View {
 }
 
 public struct CopyResultButton: View {
+    private var inline = false
     private var labeled = false
-    func withLabel(_ visible: Bool = true) -> Self {
+    func withLabel(_ visible: Bool = true, inline: Bool = false) -> Self {
         var button = self
+        button.inline = inline
         button.labeled = visible
         return button
     }
@@ -456,11 +538,11 @@ public struct CopyResultButton: View {
                 if labeled { Text(copied ? l10n.copied : l10n.copy) }
             }
             .font(.system(size: 12.5, weight: .medium))
-            .foregroundStyle(copied ? Stage.ok : labeled ? Color.primary : Stage.textSecondary)
-            .padding(.horizontal, labeled ? 11 : 0)
-            .frame(minWidth: size, minHeight: labeled ? 30 : size)
-            .background(labeled ? Stage.background : .clear, in: RoundedRectangle(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(labeled ? Stage.hairline : .clear))
+            .foregroundStyle(copied || inline ? Stage.ok : labeled ? Color.primary : Stage.textSecondary)
+            .padding(.horizontal, inline ? 4 : labeled ? 11 : 0)
+            .frame(minWidth: size, minHeight: labeled && !inline ? 30 : size)
+            .background(labeled && !inline ? Stage.background : .clear, in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(labeled && !inline ? Stage.hairline : .clear))
             .contentShape(Rectangle())
         }
         .buttonStyle(PressScaleStyle())

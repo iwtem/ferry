@@ -220,7 +220,11 @@ struct L10n: Sendable {
     // MARK: - Menu Bar Popover
 
     var openInMainWindowTooltip: String { t(zh: "在大窗口中打开", en: "Open in Main Window") }
-    var popoverInputPlaceholder: String { t(zh: "输入文本，⏎ 翻译", en: "Type text, ⏎ to translate") }
+    var popoverInputPlaceholder: String { t(zh: "输入或粘贴文本…", en: "Type or paste text…") }
+    var automaticLanguagePair: String { t(zh: "中文 / 英文", en: "Chinese / English") }
+    var pasteTextAndTranslate: String { t(zh: "粘贴文字并翻译", en: "Paste Text & Translate") }
+    var screenshotAction: String { t(zh: "截图", en: "Screenshot") }
+    var moreOptions: String { t(zh: "更多操作", en: "More options") }
     var shiftReturnHint: String { t(zh: "⇧⏎ 换行", en: "⇧⏎ New line") }
     var swapPopoverTooltip: String { t(zh: "把译文放回输入框，反向翻译", en: "Swap translation into input") }
 

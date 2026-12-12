@@ -266,6 +266,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             onScreenshotOCR: { [weak self] in
                 self?.triggerScreenshotOCR(destination: .quickPopup)
             },
+            onCheckForUpdates: { [weak self] in
+                self?.menuBarPanel.hide()
+                self?.checkForUpdatesAction()
+            },
+            availableHeight: (statusItem?.button?.window?.screen?.visibleFrame.height ?? 900) - 20,
             onOpenMainWindow: { [weak self] in
                 guard let self else { return }
                 self.menuBarPanel.hide()

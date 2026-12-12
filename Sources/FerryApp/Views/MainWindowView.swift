@@ -782,7 +782,7 @@ private struct HistoryLanguages: View {
     }
 }
 
-/// Provider + model chip with a menu to switch providers; shared by the main window and the popover.
+/// Provider and model chip for the main window and desktop widget.
 struct ModelMenu: View {
     var settingsStore: SettingsStore
     var onOpenSettings: () -> Void
@@ -793,19 +793,7 @@ struct ModelMenu: View {
 
     var body: some View {
         Menu {
-            ForEach(ProviderKind.allCases) { kind in
-                Button {
-                    settingsStore.settings.activeProvider = kind
-                } label: {
-                    if settingsStore.settings.activeProvider == kind {
-                        Label("\(kind.shortName(in: lang)) · \(settingsStore.profile(for: kind).effectiveModel)", systemImage: "checkmark")
-                    } else {
-                        Text("\(kind.shortName(in: lang)) · \(settingsStore.profile(for: kind).effectiveModel)")
-                    }
-                }
-            }
-            Divider()
-            Button(l10n.modelSettingsItem, action: onOpenSettings)
+            ProviderMenuItems(settingsStore: settingsStore, onOpenSettings: onOpenSettings)
         } label: {
             HStack(spacing: 5) {
                 ProviderSymbol(kind: settingsStore.settings.activeProvider)

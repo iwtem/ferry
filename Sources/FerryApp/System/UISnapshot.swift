@@ -137,6 +137,12 @@ enum UISnapshot {
                 size: nil, appearance: appearance,
                 to: outputDir.appendingPathComponent("popover-empty-\(appearanceName).png")
             )
+            render(
+                MenuBarPopoverView(session: streaming, settingsStore: store, speechService: speechService,
+                                   onOpenMainWindow: {}, onToggleDesktopWidget: {}, onOpenSettings: {}, onQuit: {}),
+                size: nil, appearance: appearance,
+                to: outputDir.appendingPathComponent("popover-streaming-\(appearanceName).png")
+            )
             let popupState = QuickPopupUIState()
             popupState.sourceAppName = "Safari"
             render(

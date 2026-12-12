@@ -210,22 +210,38 @@ public final class MenuBarPanelController {
         var frame = panel.frame
         frame.origin.y = frame.maxY - height
         frame.size.height = height
-        panel.setFrame(frame, display: true)
+        if panel.isVisible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            NSAnimationContext.runAnimationGroup { animation in
+                animation.duration = abs(panel.frame.height - height) > 45 ? 0.22 : 0.12
+                animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                panel.animator().setFrame(frame, display: true)
+            }
+        } else {
+            panel.setFrame(frame, display: true)
+        }
         panel.invalidateShadow()
+    }
+
+    // Anchor the editor while the panel reveals the results. Retain fittingSize for
+    // the initial frame without pinning the panel's minimum height to the content.
+    func host(_ content: AnyView) -> NSHostingView<AnyView> {
+        let anchored = AnyView(content.frame(maxHeight: .infinity, alignment: .top))
+        if let hostingView {
+            hostingView.rootView = anchored
+            return hostingView
+        } else {
+            let view = NSHostingView(rootView: anchored)
+            view.sizingOptions = [.intrinsicContentSize]
+            hostingView = view
+            return view
+        }
     }
 
     public func show(below button: NSStatusBarButton, content: AnyView) {
         let panel = self.panel ?? makePanel()
-        if let hostingView {
-            hostingView.rootView = content
-        } else {
-            let view = NSHostingView(rootView: content)
-            panel.contentView = view
-            hostingView = view
-        }
-
-        let size = hostingView?.fittingSize ?? NSSize(width: MenuBarPopoverView.width, height: 440)
-        panel.setFrame(frame(for: size, below: button), display: true)
+        let view = host(content)
+        if panel.contentView !== view { panel.contentView = view }
+        panel.setFrame(frame(for: view.fittingSize, below: button), display: true)
         panel.revealContent()
         panel.makeKeyAndOrderFront(nil)
         panel.invalidateShadow()
@@ -248,7 +264,7 @@ public final class MenuBarPanelController {
 
     private func makePanel() -> KeyableFloatingPanel {
         let newPanel = KeyableFloatingPanel(
-            contentRect: NSRect(x: 0, y: 0, width: MenuBarPopoverView.width, height: 440),
+            contentRect: NSRect(x: 0, y: 0, width: MenuBarPopoverView.width, height: MenuBarPopoverView.idleHeight),
             styleMask: [.borderless, .fullSizeContentView],
             backing: .buffered,
             defer: false

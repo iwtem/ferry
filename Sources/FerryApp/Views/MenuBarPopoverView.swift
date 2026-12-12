@@ -8,469 +8,369 @@ public struct MenuBarPopoverView: View {
     public var speechService: SpeechService
     public var updateService: AppUpdateService? = nil
     public var onScreenshotOCR: () -> Void = {}
+    var onCheckForUpdates: (() -> Void)?
+    var availableHeight: CGFloat = 800
     public var onOpenMainWindow: () -> Void
     public var onToggleDesktopWidget: () -> Void
     public var onOpenSettings: () -> Void
     public var onQuit: () -> Void
-    /// Reports the panel's natural height so the host window can follow the content.
     public var onHeightChange: (CGFloat) -> Void = { _ in }
 
     static let width: CGFloat = 465
-    /// The translation text area fits its content between these heights, then scrolls.
-    private static let outputTextMinHeight: CGFloat = 42
-    private static let outputTextMaxHeight: CGFloat = 290
-    private static let compareTextMaxHeight: CGFloat = 145
-    @ViewState private var outputContentHeight: CGFloat = 0
-    @ViewState private var comparisonContentHeight: CGFloat = 0
-
-    private var hasSource: Bool {
-        !session.sourceText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
-    private var hasResult: Bool {
-        !session.translatedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
-    private var hasComparisonResult: Bool {
-        !session.comparisonText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
-    private var showOutputActions: Bool {
-        session.errorMessage == nil && hasResult
-    }
-
+    static let idleHeight: CGFloat = 280
+    @ViewState private var controlsHeight = Self.idleHeight
     @ViewState private var highlight = true
+    @ViewState private var focusTrigger = 0
+
     private var lang: ResolvedAppLanguage { settingsStore.resolvedLanguage }
     private var l10n: L10n { L10n(lang) }
+    private var hasSource: Bool { !session.sourceText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var hasResult: Bool { !session.translatedText.isEmpty }
+    private var state: AssistantState { AssistantState(session, speechService, prefix: "popover-") }
+
+    var showsOutput: Bool {
+        hasResult || session.isTranslating || session.errorMessage != nil ||
+            (session.isComparing && (session.isComparisonTranslating || !session.comparisonText.isEmpty ||
+                                     session.comparisonErrorMessage != nil))
+    }
 
     public var body: some View {
-        VStack(spacing: 10) {
-            headerBar
-                .padding(.horizontal, 6)
-                .padding(.bottom, 8)
-                .overlay(alignment: .bottom) { Stage.hairline.frame(height: 1) }
-            if let updateService {
-                UpdateBannerView(updateService: updateService, compact: true)
+        VStack(spacing: 0) {
+            VStack(spacing: 0) {
+                PopoverHeader(
+                    settingsStore: settingsStore, state: state,
+                    onOpenMainWindow: onOpenMainWindow, onToggleDesktopWidget: onToggleDesktopWidget,
+                    onScreenshotOCR: onScreenshotOCR, onOpenSettings: onOpenSettings,
+                    onCheckForUpdates: onCheckForUpdates, onQuit: onQuit
+                )
+                if let updateService, updateService.shouldShowUpdateBanner {
+                    UpdateBannerView(updateService: updateService, compact: true)
+                        .padding(.horizontal, 16).padding(.top, 10)
+                }
+                PopoverLanguageBar(session: session, hasSource: hasSource, canSwap: hasResult && !session.isTranslating)
+                input
+                if !settingsStore.hasActiveAPIKey && !showsOutput {
+                    HStack {
+                        Label(l10n.missingAPIKeyTitle, systemImage: "key.fill")
+                        Spacer()
+                        Button(l10n.openSettings, action: onOpenSettings).buttonStyle(.link)
+                    }
+                    .foregroundStyle(Stage.textSecondary).font(.system(size: 12))
+                    .padding(.horizontal, 18).padding(.bottom, 14)
+                }
+                if speechService.lastErrorMessage != nil {
+                    SpeechErrorBanner(speechService: speechService)
+                }
             }
-            controlRow
-            inputCard
-                .padding(6)
-                .modifier(ResultSurface(input: true, active: session.isRecognizingOCR))
-            SignalWave(state: state).frame(height: 15).padding(.vertical, -5)
-            outputCard
-            if session.isComparing {
-                comparisonCard
-                    .transition(.opacity.combined(with: .move(edge: .top)))
-            }
-            if speechService.lastErrorMessage != nil {
-                SpeechErrorBanner(speechService: speechService)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { controlsHeight = $0 }
+
+            if showsOutput {
+                results.transition(.opacity.combined(with: .offset(y: -8)))
             }
         }
-        .padding(10)
         .frame(width: Self.width)
         .fixedSize(horizontal: false, vertical: true)
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
-            onHeightChange(height)
-        }
-        .background(Stage.background)
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded(.up) } action: { onHeightChange($0) }
+        .background(Color.adaptive(light: NSColor(hex: 0xFDFEFE), dark: NSColor(hex: 0x0C1823)))
+        .clipShape(RoundedRectangle(cornerRadius: 17))
         .tint(FerryTheme.accent)
+        .animation(FerryMotion.animation(.easeOut(duration: 0.22)), value: showsOutput)
         .animation(FerryMotion.animation(.easeInOut(duration: 0.23)), value: session.isComparing)
         .ferryLocalized(lang)
         .onChange(of: hasSource) { wasNonEmpty, isNowNonEmpty in
             if wasNonEmpty && !isNowNonEmpty {
                 speechService.stop()
+                if session.isComparing { session.closeComparison() }
             }
         }
     }
 
-    // MARK: - Header
-
-    private var state: AssistantState { AssistantState(session, speechService, prefix: "popover-") }
-
-    private var headerBar: some View {
-        let ocrHelp = settingsStore.settings.screenshotOCREnabled
-            ? l10n.screenshotOCRShortcutTooltip(settingsStore.settings.screenshotOCRShortcut.displayString)
-            : l10n.screenshotOCRTooltip
-
-        return HStack(spacing: 2) {
-            Hologram(size: 39, state: state)
-                .contentShape(Circle())
-                .contextMenu {
-                    Button(l10n.openInMainWindowTooltip, action: onOpenMainWindow)
-                    Button(l10n.miniWidgetTooltip, action: onToggleDesktopWidget)
-                    Button(l10n.screenshotOCRTooltip, action: onScreenshotOCR)
-                    Button(l10n.menuSettings, action: onOpenSettings)
-                    Divider()
-                    Button(l10n.menuQuitApp, action: onQuit)
-                }
-            VStack(alignment: .leading, spacing: 1) {
-                ModelMenu(settingsStore: settingsStore, onOpenSettings: onOpenSettings, compact: true)
-                Text(state.title(l10n))
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(Stage.textSecondary)
-                    .padding(.leading, 9)
-            }
-
-            Spacer(minLength: 4)
-
-            headerButton(.scanText, help: ocrHelp, action: onScreenshotOCR)
-            headerButton(.pictureInPicture2, help: l10n.miniWidgetTooltip, action: onToggleDesktopWidget)
-            headerButton(.maximize2, help: l10n.openInMainWindowTooltip, action: onOpenMainWindow)
-            headerButton(.settings, help: l10n.settings, action: onOpenSettings)
-            headerButton(.logOut, help: l10n.menuQuitApp, action: onQuit)
-        }
-    }
-
-    private func headerButton(_ icon: LucideIcon.Name, help: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            LucideIcon(icon, size: 14.5)
-        }
-        .buttonStyle(GhostIconStyle(size: 26))
-        .help(help)
-        .accessibilityLabel(help)
-    }
-
-    // MARK: - Input
-
-    private var inputCard: some View {
+    private var input: some View {
         VStack(spacing: 0) {
             SmartTextView(
-                text: $session.sourceText,
-                placeholder: l10n.popoverInputPlaceholder,
-                submitOnEnter: true,
-                fontSize: 15,
+                text: $session.sourceText, placeholder: l10n.popoverInputPlaceholder,
+                submitOnEnter: true, fontSize: 16, focusTrigger: focusTrigger,
                 preserveFormatting: settingsStore.settings.preserveFormattingEnabled,
-                onPasteContent: { captured in
-                    session.sourceFormat = captured.format
-                },
-                onSubmit: {
-                    session.translate()
-                }
+                onPasteContent: { session.sourceFormat = $0.format },
+                onSubmit: { session.translate() }
             )
-            .frame(height: 78)
-            .padding(.horizontal, 6)
-            .padding(.top, 4)
+            .popoverColors()
+            .frame(height: 96)
+            .padding(.top, 9)
+            .padding(.horizontal, 9)
+            .help(l10n.shiftReturnHint)
 
-            HStack(spacing: 4) {
+            HStack(spacing: 5) {
                 if hasSource {
                     SpeakButton(speechService: speechService, id: "popover-source", text: session.speakableSourceText,
-                                help: l10n.speakSource, size: 24)
-                }
-                PasteTranslationButton(session: session, preserveFormatting: settingsStore.settings.preserveFormattingEnabled)
-                if !session.sourceText.isEmpty {
-                    Button {
+                                help: l10n.speakSource, size: 28)
+                    IconButton(icon: .x, help: l10n.clear, size: 28) {
                         session.clear()
-                    } label: {
-                        LucideIcon(.circleX, size: 14)
+                        focusTrigger += 1
                     }
-                    .buttonStyle(GhostIconStyle(size: 24))
-                    .help(l10n.clear)
-                    .accessibilityLabel(l10n.clear)
-                    if session.sourceFormat == .richText {
-                        StructuredFormatBadge(compact: true)
-                    }
+                    if session.sourceFormat == .richText { StructuredFormatBadge(compact: true) }
                 } else {
-                    Text(l10n.shiftReturnHint)
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(Stage.textTertiary)
-                        .padding(.leading, 4)
+                    PasteTranslationButton(
+                        session: session, preserveFormatting: settingsStore.settings.preserveFormattingEnabled,
+                        showsLabel: true
+                    )
+                    PopoverShortcut(icon: .scanText, title: l10n.screenshotAction, help: ocrHelp,
+                                    action: onScreenshotOCR)
                 }
-
-                Spacer()
-
-                if hasSource {
-                    Text(l10n.characterCount(session.sourceText.count))
-                        .font(.system(size: 11))
-                        .foregroundStyle(Stage.textTertiary)
-                }
-
-                if session.isTranslating {
-                    Button(role: .cancel) {
-                        session.cancel()
-                    } label: {
-                        HStack(spacing: 5) {
-                            LucideIcon(.square, size: 10, filled: true)
-                            Text(l10n.stop)
-                        }
-                    }
-                    .buttonStyle(GlassButtonStyle(height: 29))
-                } else {
-                    Button(l10n.runActionLabel(for: session.mode)) {
-                        session.translate()
-                    }
-                    .buttonStyle(GlassButtonStyle(kind: .glow, hue: .teal, height: 29))
-                    .disabled(!hasSource)
-                }
+                Spacer(minLength: 2)
+                runButton
             }
-            .padding(.horizontal, 6)
-            .padding(.bottom, 6)
+            .padding(.leading, 11).padding(.trailing, 16).padding(.bottom, 16)
         }
     }
 
-    // MARK: - Controls
-
-    private var controlRow: some View {
-        HStack(spacing: 6) {
-            LanguagePair(session: session)
-            Spacer(minLength: 4)
-            ModePickerControl(selection: session.modeSelection, compact: true)
-        }
+    private var ocrHelp: String {
+        settingsStore.settings.screenshotOCREnabled
+            ? l10n.screenshotOCRShortcutTooltip(settingsStore.settings.screenshotOCRShortcut.displayString)
+            : l10n.screenshotOCRTooltip
     }
 
-    // MARK: - Output
-
-    private var outputCard: some View {
-        let maxHeight = session.isComparing ? Self.compareTextMaxHeight : Self.outputTextMaxHeight
-        return VStack(spacing: 0) {
-            if !session.isComparing {
-                HStack {
-                    ResultHeading(mode: session.mode)
-                    Spacer()
-                    if hasResult && !session.isTranslating {
-                        CompareToggleButton(session: session, settingsStore: settingsStore)
+    private var runButton: some View {
+        let busy = session.isTranslating
+        let enabled = busy || hasSource
+        return HStack(spacing: 0) {
+            Button {
+                if busy { session.cancel() } else { session.translate() }
+            } label: {
+                HStack(spacing: 10) {
+                    Text(busy ? l10n.stop : l10n.runActionLabel(for: session.mode))
+                    if busy {
+                        LucideIcon(.square, size: 10, filled: true)
+                    } else {
+                        Image(systemName: "return").font(.system(size: 12)).opacity(0.8)
                     }
                 }
-                .padding(.horizontal, 12)
-                .padding(.top, 9)
-            } else {
-                HStack(spacing: 5) {
+                .padding(.leading, 14).padding(.trailing, 10)
+                .frame(height: 33).contentShape(Rectangle())
+            }
+            .disabled(!enabled)
+            .buttonStyle(PressScaleStyle())
+            Rectangle().frame(width: 1, height: 15).opacity(0.29)
+            Menu {
+                ModeMenuItems(selection: session.modeSelection)
+            } label: {
+                LucideIcon(.chevronDown, size: 14)
+                    .frame(width: 32, height: 33).contentShape(Rectangle())
+            }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+            .disabled(busy)
+            .accessibilityLabel(l10n.modePickerTooltip).help(l10n.modePickerTooltip)
+        }
+        .font(.system(size: 13, weight: .semibold))
+        .foregroundStyle(enabled ? FerryTheme.onAccent : FerryTheme.accent)
+        .background(enabled ? FerryTheme.accent : FerryTheme.accent.opacity(0.11), in: RoundedRectangle(cornerRadius: 9))
+        .animation(FerryMotion.animation(FerryMotion.quick), value: enabled)
+    }
+
+    // MARK: - Results
+
+    private var results: some View {
+        let comparing = session.isComparing
+        let room = availableHeight - controlsHeight
+        let height = Self.resultBodyLimit(room: room, comparing: comparing)
+        return VStack(spacing: 0) {
+            resultSection(secondary: false, limit: height)
+            if comparing {
+                resultSection(secondary: true, limit: height)
+                    .transition(.opacity.combined(with: .offset(y: -8)))
+            }
+        }
+    }
+
+    // Reserve the 44 pt section header and cap the text viewport before enabling scrolling.
+    static func resultBodyLimit(room: CGFloat, comparing: Bool) -> CGFloat {
+        let section = comparing ? room / 2 : room
+        return max(32, min(comparing ? 145 : 290, floor(section) - 44))
+    }
+
+    private func resultSection(secondary: Bool, limit: CGFloat) -> some View {
+        let error = secondary ? session.comparisonErrorMessage : session.errorMessage
+        let busy = secondary ? session.isComparisonTranslating : session.isTranslating
+        let hasText = secondary ? !session.comparisonText.isEmpty : hasResult
+        let cached = secondary ? session.isComparisonFromCache : session.isFromCache
+        let tint = secondary ? (session.comparisonModel?.provider.tint ?? FerryTheme.accent) : FerryTheme.accent
+        return VStack(spacing: 6) {
+            HStack(spacing: 3) {
+                if secondary {
+                    ComparisonModelPicker(session: session, settingsStore: settingsStore, compact: true,
+                                          onOpenSettings: onOpenSettings)
+                        .frame(maxWidth: 120, alignment: .leading)
+                } else if session.isComparing || session.isModelOverridden {
                     ProviderSymbol(kind: session.effectiveResultModel.provider)
                     Text(session.effectiveResultModel.model)
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(session.effectiveResultModel.provider.tint)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    Spacer()
+                        .font(.system(size: 12, weight: .medium))
+                        .lineLimit(1).truncationMode(.middle)
+                } else {
+                    ResultHeading(mode: session.mode)
                 }
-                .padding(.horizontal, 11)
-                .padding(.top, 7)
-                .padding(.bottom, 5)
-                Rectangle().fill(Stage.hairline).frame(height: 1)
-            }
-
-            ScrollView {
-                VStack(alignment: .leading, spacing: 6) {
-                    if let error = session.errorMessage {
-                        ErrorBannerView(
-                            message: error,
-                            showSettingsAction: error.contains("API Key") || error.contains("401"),
-                            onOpenSettings: onOpenSettings
-                        )
-                    } else if !hasResult && session.isTranslating {
-                        HStack(spacing: 6) {
-                            ProgressView().controlSize(.small)
-                            Text(l10n.translatingEllipsis)
-                                .font(.system(size: 12.5))
-                                .foregroundStyle(Stage.textSecondary)
-                        }
-                        .padding(.vertical, 4)
-                    } else if hasResult {
-                        ComparisonText(session: session, secondary: false, highlight: highlight,
-                                       fontSize: 16, lineSpacing: 4)
-                    } else if !settingsStore.hasActiveAPIKey {
-                        VStack(spacing: 10) {
-                            HueOrb(systemName: "key.fill", hue: .amber, size: 40)
-                            Text(l10n.missingAPIKeyTitle)
-                                .font(.system(size: 13, weight: .semibold, design: .rounded))
-                            Button(l10n.openSettings, action: onOpenSettings)
-                                .buttonStyle(GlassButtonStyle(kind: .glow, hue: .teal, height: 26))
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
-                    } else {
-                        Text(l10n.emptyTranslation)
-                            .font(.system(size: 14))
-                            .foregroundStyle(Stage.textTertiary)
+                if cached && !busy && hasText { CachedResultBadge(compact: true) }
+                Spacer(minLength: 1)
+                if secondary {
+                    if busy {
+                        Button(l10n.stop) { session.cancelComparison() }.buttonStyle(.plain)
+                    } else if hasText {
+                        Button(l10n.adoptComparisonButton) { session.adoptComparisonResult() }
+                            .buttonStyle(GlassButtonStyle(height: 22))
+                            .help(l10n.adoptComparisonTooltip)
                     }
+                } else if session.canHighlight {
+                    DifferenceToggle(enabled: $highlight)
                 }
-                .padding(.horizontal, 12)
-                .padding(.top, session.isComparing ? 8 : 10)
-                .padding(.bottom, showOutputActions ? 4 : 10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
-                    outputContentHeight = height
+                if hasText && error == nil {
+                    resultActions(secondary: secondary, busy: busy, cached: cached)
+                } else if secondary && !busy {
+                    retry(secondary: true, cached: cached)
+                }
+                if secondary {
+                    IconButton(icon: .x, help: l10n.closeCompareTooltip, size: 22) { session.closeComparison() }
                 }
             }
-            .scrollDisabled(outputContentHeight <= maxHeight)
-            .frame(maxWidth: .infinity)
-            .frame(height: min(max(outputContentHeight, Self.outputTextMinHeight), maxHeight))
+            .frame(height: 26)
+            .padding(.top, 12)
+            .padding(.horizontal, 18)
 
-            if showOutputActions {
-                HStack(spacing: 2) {
-                    if session.isFromCache && hasResult && !session.isTranslating {
-                        CachedResultBadge(compact: true)
-                            .padding(.leading, 4)
+            PopoverResultBody(limit: limit) {
+                if let error {
+                    ErrorBannerView(message: error, showSettingsAction: error.contains("API Key") || error.contains("401"),
+                                    onOpenSettings: onOpenSettings)
+                } else if hasText {
+                    ComparisonText(session: session, secondary: secondary, highlight: highlight,
+                                   fontSize: 16, lineSpacing: 4)
+                } else if busy {
+                    HStack(spacing: 6) {
+                        ProgressView().controlSize(.small)
+                        Text(l10n.translatingEllipsis)
                     }
-                    if session.isModelOverridden && !session.isComparing && hasResult && !session.isTranslating {
-                        ModelOverrideBadge(model: session.effectiveResultModel.model, compact: true)
-                            .padding(.leading, session.isFromCache ? 2 : 4)
-                    }
-                    Spacer()
-                    if hasResult && !session.isTranslating {
-                        QuickModelSwitchMenu(
-                            session: session,
-                            settingsStore: settingsStore,
-                            showCompareOption: !session.isComparing,
-                            size: 24,
-                            onOpenSettings: onOpenSettings
-                        )
-                    }
-                    if (session.isFromCache || session.isModelOverridden) && hasResult && !session.isTranslating {
-                        RetranslateButton(size: 24, bypassCache: session.isFromCache) {
-                            session.retranslate(bypassCache: true)
-                        }
-                    }
-                    if hasResult && session.hasStructuredOutput {
-                        MarkdownModeToggleButton(showRawMarkdown: $session.showRawMarkdown, size: 24)
-                    }
-                    SpeakButton(
-                        speechService: speechService,
-                        id: "popover-result",
-                        text: session.speakableTranslatedText,
-                        languageHint: session.outputLanguageHint,
-                        help: l10n.speakTranslation,
-                        size: 24
-                    )
-                    CopyResultButton(
-                        copied: session.copiedRecently,
-                        disabled: !hasResult,
-                        size: 24,
-                        autoFormat: session.resolvedAutoCopyFormat,
-                        isStructured: session.hasStructuredOutput,
-                        onCopyFormat: { format in
-                            session.copyTranslation(as: format)
-                        }
-                    ) {
-                        session.copyTranslation()
-                    }
-                    .withLabel()
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(Stage.textSecondary)
+                } else {
+                    Text(l10n.emptyTranslation).foregroundStyle(Stage.textSecondary)
                 }
-                .padding(.horizontal, 6)
-                .padding(.bottom, 6)
             }
         }
-        .modifier(ResultSurface(active: session.isTranslating))
+        .background(LinearGradient(colors: [tint.opacity(0.065), tint.opacity(0.015)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing))
+        .overlay(alignment: .topLeading) {
+            ZStack(alignment: .topLeading) {
+                Rectangle().fill(Stage.controlStroke).frame(height: 1)
+                Rectangle().fill(tint.opacity(0.75))
+                    .frame(width: busy ? 84 : 43, height: 2).padding(.leading, 18)
+                    .animation(FerryMotion.animation(FerryMotion.quick), value: busy)
+            }
+        }
     }
 
-    private var comparisonCard: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 5) {
-                if session.canHighlight { DifferenceToggle(enabled: $highlight) }
-                ComparisonModelPicker(
-                    session: session,
-                    settingsStore: settingsStore,
-                    compact: true,
-                    onOpenSettings: onOpenSettings
-                )
-                Spacer(minLength: 4)
-                if hasComparisonResult && !session.isComparisonTranslating {
-                    Button(l10n.adoptComparisonButton) {
-                        session.adoptComparisonResult()
-                    }
-                    .buttonStyle(GlassButtonStyle(kind: .glass, height: 20))
-                    .help(l10n.adoptComparisonTooltip)
+    @ViewBuilder private func resultActions(secondary: Bool, busy: Bool, cached: Bool) -> some View {
+        if !busy {
+            if !secondary {
+                if !session.isComparing {
+                    CompareToggleButton(session: session, settingsStore: settingsStore, size: 24)
                 }
-                Button {
-                    session.closeComparison()
-                } label: {
-                    LucideIcon(.x, size: 12)
-                }
-                .buttonStyle(HoverIconButtonStyle(size: 20))
-                .help(l10n.closeCompareTooltip)
-                .accessibilityLabel(l10n.closeCompareTooltip)
+                QuickModelSwitchMenu(session: session, settingsStore: settingsStore, showCompareOption: !session.isComparing,
+                                     size: 24, onOpenSettings: onOpenSettings)
             }
-            .padding(.horizontal, 8)
-            .padding(.top, 6)
-            .padding(.bottom, 5)
-
-            Rectangle().fill(Stage.hairline).frame(height: 1)
-
-            ScrollView {
-                VStack(alignment: .leading, spacing: 6) {
-                    if let error = session.comparisonErrorMessage {
-                        ErrorBannerView(
-                            message: error,
-                            showSettingsAction: error.contains("API Key") || error.contains("401"),
-                            onOpenSettings: onOpenSettings
-                        )
-                    } else if !hasComparisonResult && session.isComparisonTranslating {
-                        HStack(spacing: 6) {
-                            ProgressView().controlSize(.small)
-                            Text(l10n.translatingEllipsis)
-                                .font(.system(size: 12.5))
-                                .foregroundStyle(Stage.textSecondary)
-                        }
-                        .padding(.vertical, 4)
-                    } else if hasComparisonResult {
-                        ComparisonText(session: session, secondary: true, highlight: highlight,
-                                       fontSize: 15, lineSpacing: 3.5)
-                    } else {
-                        Text(l10n.emptyTranslation)
-                            .font(.system(size: 13.5))
-                            .foregroundStyle(Stage.textTertiary)
-                    }
-                }
-                .padding(.horizontal, 12)
-                .padding(.top, 8)
-                .padding(.bottom, 4)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
-                    comparisonContentHeight = height
-                }
-            }
-            .scrollDisabled(comparisonContentHeight <= Self.compareTextMaxHeight)
-            .frame(maxWidth: .infinity)
-            .frame(height: min(max(comparisonContentHeight, Self.outputTextMinHeight), Self.compareTextMaxHeight))
-
-            HStack(spacing: 2) {
-                if session.isComparisonFromCache && hasComparisonResult && !session.isComparisonTranslating {
-                    CachedResultBadge(compact: true)
-                        .padding(.leading, 4)
-                }
-                Spacer()
-                if session.isComparisonTranslating {
-                    Button(l10n.stop) {
-                        session.cancelComparison()
-                    }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.red)
-                    .padding(.trailing, 4)
-                } else {
-                    RetranslateButton(
-                        size: 24,
-                        bypassCache: session.isComparisonFromCache,
-                        disabled: !hasSource
-                    ) {
-                        session.retranslateComparison(bypassCache: true)
-                    }
-                }
-                SpeakButton(
-                    speechService: speechService,
-                    id: "popover-compare-result",
-                    text: session.speakableComparisonText,
-                    languageHint: session.outputLanguageHint,
-                    help: l10n.speakTranslation,
-                    size: 24
-                )
-                CopyResultButton(
-                    copied: session.comparisonCopiedRecently,
-                    disabled: !hasComparisonResult,
-                    size: 24,
-                    autoFormat: session.resolvedComparisonCopyFormat,
-                    isStructured: session.hasStructuredComparisonOutput,
-                    onCopyFormat: { format in
-                        session.copyComparisonTranslation(as: format)
-                    }
-                ) {
-                    session.copyComparisonTranslation()
-                }
-            }
-            .padding(.horizontal, 6)
-            .padding(.bottom, 6)
+            retry(secondary: secondary, cached: cached)
         }
-        .modifier(ResultSurface(active: session.isComparisonTranslating))
+        if !secondary && (session.hasStructuredOutput || session.hasStructuredComparisonOutput) {
+            MarkdownModeToggleButton(showRawMarkdown: $session.showRawMarkdown, size: 24)
+        }
+        SpeakButton(
+            speechService: speechService, id: secondary ? "popover-compare-result" : "popover-result",
+            text: secondary ? session.speakableComparisonText : session.speakableTranslatedText,
+            languageHint: session.outputLanguageHint, help: l10n.speakTranslation, size: 24
+        )
+        CopyResultButton(
+            copied: secondary ? session.comparisonCopiedRecently : session.copiedRecently,
+            disabled: false, size: 24,
+            autoFormat: secondary ? session.resolvedComparisonCopyFormat : session.resolvedAutoCopyFormat,
+            isStructured: secondary ? session.hasStructuredComparisonOutput : session.hasStructuredOutput,
+            onCopyFormat: { copy(secondary: secondary, format: $0) }
+        ) {
+            copy(secondary: secondary, format: .auto)
+        }
+        .withLabel(!secondary, inline: true)
+    }
+
+    private func retry(secondary: Bool, cached: Bool) -> some View {
+        RetranslateButton(size: 24, bypassCache: cached, disabled: !hasSource) {
+            if secondary { session.retranslateComparison(bypassCache: true) }
+            else { session.retranslate(bypassCache: true) }
+        }
+    }
+
+    private func copy(secondary: Bool, format: OutputCopyFormat) {
+        if secondary { session.copyComparisonTranslation(as: format) }
+        else { session.copyTranslation(as: format) }
+    }
+}
+
+// Only the source and picker state affect language detection, not each streamed token.
+private struct PopoverLanguageBar: View {
+    let session: TranslatorSession
+    let hasSource: Bool
+    let canSwap: Bool
+    @Environment(\.appLanguage) private var lang
+    private var l10n: L10n { L10n(lang) }
+
+    private var targetName: String {
+        if session.mode.preservesSourceLanguage(for: session.targetLanguage) {
+            return l10n.keepSourceLanguageLabel
+        }
+        if !hasSource && session.targetLanguage == .auto {
+            return l10n.automaticLanguagePair
+        }
+        return session.targetLanguage.resolvedTarget(for: session.sourceText).displayName(in: lang)
+    }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(LanguageDetection.displayName(for: session.sourceText, in: lang) ?? l10n.autoDetectLanguage)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(Stage.textSecondary)
+            if canSwap {
+                IconButton(icon: .arrowLeftRight, help: l10n.swapPopoverTooltip, size: 27) {
+                    session.swapWithTranslation()
+                }
+            } else {
+                LucideIcon(.arrowRight, size: 16).foregroundStyle(Stage.textTertiary)
+                    .frame(width: 27, height: 27).accessibilityHidden(true)
+            }
+            LanguagePickerControl(selection: session.targetLanguageSelection, compact: true)
+                .resolvedLabel(targetName)
+            Spacer(minLength: 2)
+            if hasSource {
+                Text(l10n.characterCount(session.sourceText.count))
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(Stage.textTertiary)
+            }
+        }
+        .lineLimit(1)
+        .frame(height: 50)
+        .overlay(alignment: .bottom) { Rectangle().fill(Stage.controlStroke).frame(height: 1) }
+        .padding(.horizontal, 18)
+    }
+}
+
+private struct PopoverResultBody<Content: View>: View {
+    let limit: CGFloat
+    @ViewBuilder var content: Content
+    @ViewState private var measured: CGFloat = 40
+
+    var body: some View {
+        ScrollView {
+            content
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 18)
+                .padding(.bottom, 16)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded(.up) } action: { measured = $0 }
+        }
+        .scrollDisabled(measured <= limit)
+        .frame(height: min(max(40, measured), limit))
     }
 }
 
