@@ -2,10 +2,6 @@ import AppKit
 import FerryCore
 import SwiftUI
 
-// Ferry's window look ("stage"): a soft gradient lit by a colored glow, with frosted glass
-// cards on top. Every token below has a light and a dark value and follows the effective
-// appearance (system, or the override chosen in 设置 → 通用 → 外观).
-
 // MARK: - Color helpers
 
 extension Color {
@@ -46,8 +42,6 @@ private func black(_ alpha: CGFloat) -> NSColor { NSColor(white: 0, alpha: alpha
 
 // MARK: - Hues
 
-/// A two-stop color pair. Each settings pane and the main window has its own hue,
-/// which tints the backdrop glow, the hero orb and primary buttons.
 struct StageHue: Equatable {
     let top: Color
     let bottom: Color
@@ -56,11 +50,8 @@ struct StageHue: Equatable {
         LinearGradient(colors: [top, bottom], startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 
-    /// Fresh lagoon mint-teal, echoing Ferry's sailboat icon.
-    static let teal = StageHue(top: Color(hex: 0x1BD8BE), bottom: Color(hex: 0x0AA3B4))
-    /// Pop tangerine-coral, echoing the icon's coral jib sail.
+    static let teal = StageHue(top: FerryTheme.accent, bottom: FerryTheme.accent)
     static let coral = StageHue(top: Color(hex: 0xFF8154), bottom: Color(hex: 0xFF4D6D))
-    /// Crisp electric sky-cobalt for General settings (clean & youthful, no AI-purple cast).
     static let azure = StageHue(top: Color(hex: 0x47BCFF), bottom: Color(hex: 0x2F6BFF))
     /// Warm sunlit citrus for keys and warnings.
     static let amber = StageHue(top: Color(hex: 0xFFCA47), bottom: Color(hex: 0xF58B20))
@@ -69,82 +60,25 @@ struct StageHue: Equatable {
 // MARK: - Tokens
 
 enum Stage {
-    static let inkTopNS = NSColor.adaptive(light: NSColor(hex: 0xF8FAFC), dark: NSColor(hex: 0x0E141C))
-    static let inkBottomNS = NSColor.adaptive(light: NSColor(hex: 0xF3F6FA), dark: NSColor(hex: 0x111622))
-    static let inkTop = Color(nsColor: inkTopNS)
-    static let inkBottom = Color(nsColor: inkBottomNS)
-    /// Solid color behind the SwiftUI content, so resizing never flashes.
-    static let windowColor = inkTopNS
-
-    // Glass cards
-    static let glassFill = Color.adaptive(light: white(0.78), dark: white(0.055))
-    static let glassFillHover = Color.adaptive(light: white(0.92), dark: white(0.085))
-    static let glassStroke = LinearGradient(
-        colors: [
-            Color.adaptive(light: black(0.06), dark: white(0.14)),
-            Color.adaptive(light: black(0.08), dark: white(0.04))
-        ],
-        startPoint: .top,
-        endPoint: .bottom
-    )
-    static let cardShadow = Color.adaptive(light: black(0.045), dark: .clear)
-
-    // Controls
+    static let windowColor = NSColor.adaptive(light: .white, dark: NSColor(hex: 0x202426))
+    static let background = Color(nsColor: windowColor)
+    static let sidebarFill = Color.adaptive(light: NSColor(hex: 0xEFF5F5), dark: NSColor(hex: 0x192022))
+    static let resultFill = Color.adaptive(light: NSColor(hex: 0xF0F7F7), dark: NSColor(hex: 0x242F31))
+    static let glassFill = Color.adaptive(light: NSColor(hex: 0xF4F7F7), dark: NSColor(hex: 0x2B3235))
+    static let hairline = Color.adaptive(light: NSColor(hex: 0xE1E8E7), dark: NSColor(hex: 0x364043))
     static let controlFill = Color.adaptive(light: black(0.04), dark: white(0.075))
     static let controlHover = Color.adaptive(light: black(0.075), dark: white(0.13))
-    static let controlStroke = Color.adaptive(light: black(0.08), dark: white(0.10))
-    static let wellFill = Color.adaptive(light: black(0.038), dark: black(0.24))
-    static let hairline = Color.adaptive(light: black(0.065), dark: white(0.07))
-
-    // Selection (sidebar item, segmented pill, selected provider card)
-    static let selectedFill = Color.adaptive(light: white(0.98), dark: white(0.10))
-    static let selectedStroke = Color.adaptive(light: black(0.06), dark: white(0.12))
-    static let sidebarFill = Color.adaptive(light: white(0.55), dark: black(0.24))
-
-    // Text
-    static let textSecondary = Color.adaptive(light: black(0.54), dark: white(0.60))
-    static let textTertiary = Color.adaptive(light: black(0.36), dark: white(0.40))
+    static let controlStroke = Color.adaptive(light: black(0.10), dark: white(0.12))
+    static let wellFill = background
+    static let selectedFill = background
+    static let selectedStroke = controlStroke
+    static let textSecondary = Color.adaptive(light: NSColor(hex: 0x596B70), dark: NSColor(hex: 0xB3C3C5))
+    static let textTertiary = Color.adaptive(light: NSColor(hex: 0x657678), dark: NSColor(hex: 0xA1B2B5))
 
     // Status
     static let ok = Color.adaptive(light: NSColor(hex: 0x10B981), dark: NSColor(hex: 0x34D399))
     static let warn = Color.adaptive(light: NSColor(hex: 0xEA6A12), dark: NSColor(hex: 0xFFB057))
     static let danger = Color.adaptive(light: NSColor(hex: 0xE53935), dark: NSColor(hex: 0xFF7B72))
-}
-
-// MARK: - Backdrop
-
-/// Clean canvas with an airy, restrained atmospheric tint in the current hue.
-struct StageBackdrop: View {
-    var hue: StageHue
-    /// Floating panels draw over native vibrancy, so they skip the base gradient.
-    var opaque: Bool = true
-    @Environment(\.colorScheme) private var colorScheme
-
-    var body: some View {
-        let dark = colorScheme == .dark
-        ZStack {
-            if opaque {
-                LinearGradient(colors: [Stage.inkTop, Stage.inkBottom], startPoint: .top, endPoint: .bottom)
-            }
-            RadialGradient(
-                colors: [
-                    (dark ? hue.bottom : hue.top).opacity(dark ? 0.28 : 0.14),
-                    (dark ? hue.bottom : hue.top).opacity(0)
-                ],
-                center: UnitPoint(x: 0.94, y: -0.06),
-                startRadius: 0,
-                endRadius: 500
-            )
-            RadialGradient(
-                colors: [hue.top.opacity(dark ? 0.10 : 0.07), hue.top.opacity(0)],
-                center: UnitPoint(x: 0.04, y: 1.04),
-                startRadius: 0,
-                endRadius: 420
-            )
-        }
-        .ignoresSafeArea()
-        .animation(FerryMotion.animation(.easeInOut(duration: 0.4)), value: hue)
-    }
 }
 
 // MARK: - Icon badges
@@ -217,11 +151,10 @@ struct GlassSurface: ViewModifier {
             .background(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .fill(fill)
-                    .shadow(color: Stage.cardShadow, radius: 8, y: 2)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .strokeBorder(Stage.glassStroke, lineWidth: 1)
+                    .strokeBorder(Stage.hairline, lineWidth: 1)
             )
     }
 }
@@ -275,53 +208,9 @@ struct GlassLabel: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 11, weight: .semibold))
-            .tracking(0.6)
+            .font(.system(size: 12, weight: .medium))
             .foregroundStyle(Stage.textTertiary)
             .padding(.leading, 4)
-    }
-}
-
-// MARK: - Hero
-
-struct StageHero<Icon: View, Accessory: View>: View {
-    let title: String
-    let tagline: String
-    @ViewBuilder var icon: Icon
-    @ViewBuilder var accessory: Accessory
-
-    var body: some View {
-        HStack(spacing: 14) {
-            icon
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title)
-                    .font(.system(size: 22, weight: .bold, design: .rounded))
-                    .foregroundStyle(.primary)
-                Text(tagline)
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(Stage.textSecondary)
-            }
-            Spacer(minLength: 8)
-            accessory
-        }
-    }
-}
-
-extension StageHero where Accessory == EmptyView {
-    init(title: String, tagline: String, @ViewBuilder icon: () -> Icon) {
-        self.init(title: title, tagline: tagline, icon: icon) { EmptyView() }
-    }
-}
-
-extension StageHero where Icon == HueOrb {
-    init(systemName: String, hue: StageHue, title: String, tagline: String, @ViewBuilder accessory: () -> Accessory) {
-        self.init(title: title, tagline: tagline, icon: { HueOrb(systemName: systemName, hue: hue, size: 46) }, accessory: accessory)
-    }
-}
-
-extension StageHero where Icon == HueOrb, Accessory == EmptyView {
-    init(systemName: String, hue: StageHue, title: String, tagline: String) {
-        self.init(title: title, tagline: tagline, icon: { HueOrb(systemName: systemName, hue: hue, size: 46) }) { EmptyView() }
     }
 }
 
@@ -361,11 +250,6 @@ private struct GlassButtonBody: View {
                         lineWidth: 1
                     )
             )
-            .shadow(
-                color: kind == .glow ? Color.black.opacity(colorScheme == .dark ? 0.28 : 0.12) : .clear,
-                radius: hovering ? 5 : 3.5,
-                y: 1.5
-            )
             .scaleEffect(configuration.isPressed ? 0.96 : 1)
             .opacity(isEnabled ? 1 : 0.4)
             .contentShape(RoundedRectangle(cornerRadius: height * 0.32, style: .continuous))
@@ -377,7 +261,7 @@ private struct GlassButtonBody: View {
     private var foreground: Color {
         switch kind {
         case .glass: return .primary
-        case .glow: return .white
+        case .glow: return hue == .teal ? FerryTheme.onAccent : .white
         case .destructive: return Stage.danger
         }
     }
@@ -387,9 +271,9 @@ private struct GlassButtonBody: View {
         let shape = RoundedRectangle(cornerRadius: height * 0.32, style: .continuous)
         switch kind {
         case .glow:
-            shape.fill(hue.gradient).brightness(configuration.isPressed ? -0.06 : (hovering ? 0.05 : 0))
+            shape.fill(hue.bottom).brightness(configuration.isPressed ? -0.06 : (hovering ? 0.05 : 0))
         case .glass:
-            shape.fill(hovering ? Stage.controlHover : Stage.controlFill)
+            shape.fill(hovering ? Stage.controlHover : Stage.background)
         case .destructive:
             shape.fill(Stage.danger.opacity(hovering ? 0.2 : 0.11))
         }
@@ -639,7 +523,6 @@ struct GlassSegmented<Item: Hashable>: View {
                         if selected {
                             RoundedRectangle(cornerRadius: 7, style: .continuous)
                                 .fill(Stage.selectedFill)
-                                .shadow(color: Stage.cardShadow, radius: 2, y: 1)
                                 .overlay(
                                     RoundedRectangle(cornerRadius: 7, style: .continuous)
                                         .strokeBorder(Stage.selectedStroke, lineWidth: 1)
@@ -653,11 +536,10 @@ struct GlassSegmented<Item: Hashable>: View {
             }
         }
         .padding(3)
-        .background(Stage.wellFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .background(Stage.hairline, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 }
 
-/// Switch with a glowing teal track when on.
 struct GlassToggle: View {
     @Binding var isOn: Bool
     @Environment(\.isEnabled) private var isEnabled
@@ -672,7 +554,7 @@ struct GlassToggle: View {
         } label: {
             ZStack(alignment: isOn ? .trailing : .leading) {
                 Capsule()
-                    .fill(isOn ? AnyShapeStyle(StageHue.teal.gradient) : AnyShapeStyle(Stage.controlHover))
+                    .fill(isOn ? FerryTheme.accent : Stage.controlHover)
                     .overlay(Capsule().strokeBorder(isOn ? Color.white.opacity(0.25) : Stage.controlStroke, lineWidth: 1))
                 Circle()
                     .fill(.white)
@@ -681,7 +563,6 @@ struct GlassToggle: View {
                     .shadow(color: .black.opacity(0.25), radius: 1.5, y: 1)
             }
             .frame(width: 38, height: 22)
-            .shadow(color: isOn ? StageHue.teal.bottom.opacity(0.22) : .clear, radius: 4, y: 1)
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)

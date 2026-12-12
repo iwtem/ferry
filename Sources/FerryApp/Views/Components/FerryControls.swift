@@ -53,7 +53,7 @@ private struct FerryButtonBody: View {
 
     private var foreground: Color {
         switch kind {
-        case .primary: return .white
+        case .primary: return FerryTheme.onAccent
         case .secondary: return .primary
         case .subtle: return hovering ? FerryTheme.accentText : .secondary
         case .destructive: return .red
@@ -64,9 +64,8 @@ private struct FerryButtonBody: View {
     private var background: some View {
         if kind == .primary {
             RoundedRectangle(cornerRadius: compact ? 7 : 8, style: .continuous)
-                .fill(FerryTheme.accentGradient)
+                .fill(FerryTheme.accent)
                 .brightness(configuration.isPressed ? -0.06 : (hovering ? 0.04 : 0))
-                .shadow(color: FerryTheme.iconBottom.opacity(hovering ? 0.35 : 0.2), radius: hovering ? 5 : 3, y: 1)
         } else {
             RoundedRectangle(cornerRadius: compact ? 7 : 8, style: .continuous)
                 .fill(flatBackground)
@@ -129,15 +128,12 @@ private struct HoverIconBody: View {
 
 // MARK: - Panel surfaces
 
-/// Card inside the small floating panels (menu bar popover, quick popup).
-struct PanelCardSurface: ViewModifier {
+struct ResultSurface: ViewModifier {
     func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 13, style: .continuous)
         content
-            .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
-            )
+            .background(Stage.resultFill, in: shape)
+            .overlay(shape.strokeBorder(FerryTheme.accent.opacity(0.15), lineWidth: 1))
     }
 }
 

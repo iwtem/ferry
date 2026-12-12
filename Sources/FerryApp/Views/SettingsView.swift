@@ -13,23 +13,12 @@ public enum SettingsPane: String, CaseIterable, Identifiable, Sendable {
     func title(in language: ResolvedAppLanguage) -> String {
         L10n(language).settingsPaneTitle(self)
     }
-
-    func tagline(in language: ResolvedAppLanguage) -> String {
-        L10n(language).settingsPaneTagline(self)
-    }
-
-    var hue: StageHue {
-        switch self {
-        case .models: return .teal
-        case .shortcut: return .coral
-        case .general: return .azure
-        }
-    }
 }
 
 @MainActor
 @Observable
 public final class SettingsUIState {
+    var onReturnToTranslation: () -> Void = {}
     public var selectedPane: SettingsPane = .models
     public var selectedProviderTab: ProviderKind
     public var isTestingConnection: Bool = false
@@ -56,7 +45,7 @@ public struct SettingsView: View {
     public var onTriggerScreenshotOCR: () -> Void
     @Bindable public var uiState: SettingsUIState
 
-    public static let windowSize = CGSize(width: 780, height: 600)
+    public static let windowSize = CGSize(width: 854, height: 630)
 
     public init(
         settingsStore: SettingsStore,
@@ -97,7 +86,7 @@ public struct SettingsView: View {
             detailPane
         }
         .frame(width: Self.windowSize.width, height: Self.windowSize.height)
-        .background(StageBackdrop(hue: uiState.selectedPane.hue))
+        .background(Stage.background)
         .tint(FerryTheme.accent)
         .ferryLocalized(lang)
         .onAppear {
@@ -115,14 +104,7 @@ public struct SettingsView: View {
 
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 8) {
-                FerryLogo(height: 16, color: FerryTheme.accentText)
-                Text(l10n.brandName)
-                    .font(.system(size: 14, weight: .bold, design: .rounded))
-                    .foregroundStyle(.primary)
-            }
-            .padding(.leading, 8)
-            .padding(.bottom, 14)
+            SidebarBrand()
 
             ForEach(SettingsPane.allCases) { pane in
                 SidebarItem(
@@ -144,11 +126,12 @@ public struct SettingsView: View {
                 .foregroundStyle(Stage.textTertiary)
                 .padding(.leading, 8)
         }
-        .padding(.top, 52)
+        .padding(.top, 65)
         .padding(.horizontal, 12)
-        .padding(.bottom, 16)
-        .frame(width: 188)
+        .padding(.bottom, 128)
+        .frame(width: 202)
         .frame(maxHeight: .infinity, alignment: .top)
+        .background(alignment: .bottom) { FerryLandscape() }
         .background(Stage.sidebarFill)
         .overlay(alignment: .trailing) {
             Rectangle().fill(Stage.hairline).frame(width: 1)
@@ -160,7 +143,7 @@ public struct SettingsView: View {
 
     private var detailPane: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: 17) {
                 Group {
                     switch uiState.selectedPane {
                     case .models: modelsPane
@@ -168,24 +151,26 @@ public struct SettingsView: View {
                     case .general: generalPane
                     }
                 }
-                .id(uiState.selectedPane)
                 .transition(.opacity.combined(with: .offset(y: 6)))
             }
             .padding(.horizontal, 28)
-            .padding(.top, 44)
+            .padding(.top, 26)
             .padding(.bottom, 28)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .scrollIndicators(.never)
+        .id(uiState.selectedPane)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func hero(_ pane: SettingsPane) -> some View {
-        StageHero(
-            title: pane.title(in: lang),
-            tagline: pane.tagline(in: lang)
-        ) {
-            SettingsPaneBadge(pane: pane, size: 46, filled: true)
+    private func paneHeader(_ pane: SettingsPane) -> some View {
+        HStack {
+            Text(pane.title(in: lang))
+                .font(.system(size: 22, weight: .semibold))
+            Spacer()
+            Button(action: uiState.onReturnToTranslation) {
+                Label(l10n.backToTranslation, systemImage: "arrow.left")
+            }
+            .buttonStyle(GlassButtonStyle())
         }
         .background(WindowDragArea())
     }
@@ -198,8 +183,8 @@ public struct SettingsView: View {
         let customBaseURL = profile.baseURL != provider.defaultBaseURL
         let hasCustomModel = !profile.customModel.trimmingCharacters(in: .whitespaces).isEmpty
 
-        return VStack(alignment: .leading, spacing: 22) {
-            hero(.models)
+        return VStack(alignment: .leading, spacing: 17) {
+            paneHeader(.models)
 
             HStack(spacing: 10) {
                 ForEach(ProviderKind.allCases) { kind in
@@ -294,22 +279,18 @@ public struct SettingsView: View {
                                 }
                             )
                         )
-                        .frame(width: 220)
+                        .frame(width: 320)
                     }
                 }
-
-                HStack(spacing: 10) {
-                    Text(modelListFooter(provider: provider, profile: profile))
-                        .font(.system(size: 11))
-                        .foregroundStyle(modelFooterColor(provider))
-                        .lineLimit(2)
-                        .help(uiState.modelFetchMessage[provider]?.text ?? "")
-                    Spacer(minLength: 8)
-                }
-                .padding(.horizontal, 4)
             }
 
             HStack(spacing: 12) {
+                Text(modelListFooter(provider: provider, profile: profile))
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(modelFooterColor(provider))
+                    .lineLimit(2)
+                    .help(uiState.modelFetchMessage[provider]?.text ?? "")
+                Spacer(minLength: 8)
                 Button {
                     runConnectionTest(for: provider)
                 } label: {
@@ -322,16 +303,12 @@ public struct SettingsView: View {
                         Text(uiState.isTestingConnection ? l10n.testingConnection : l10n.testConnection)
                     }
                 }
-                .buttonStyle(GlassButtonStyle(kind: .glow, hue: .teal, height: 30))
+                .buttonStyle(GlassButtonStyle(height: 30))
                 .disabled(uiState.isTestingConnection)
-
-                if let message = uiState.testStatusMessage {
-                    StatusLine(text: message, success: uiState.testStatusSuccess)
-                        .lineLimit(2)
-                }
-                Spacer(minLength: 0)
             }
-            .animation(FerryMotion.animation(FerryMotion.spring), value: uiState.testStatusMessage)
+            if let message = uiState.testStatusMessage {
+                StatusLine(text: message, success: uiState.testStatusSuccess)
+            }
 
             secondaryModelSection
         }
@@ -451,18 +428,8 @@ public struct SettingsView: View {
         let trusted = copyMonitor.isAccessibilityTrusted
         let screenGranted = screenCaptureService.hasScreenRecordingPermission
 
-        return VStack(alignment: .leading, spacing: 22) {
-            StageHero(
-                title: SettingsPane.shortcut.title(in: lang),
-                tagline: SettingsPane.shortcut.tagline(in: lang),
-                icon: {
-                    SettingsPaneBadge(pane: .shortcut, size: 46, filled: true)
-                },
-                accessory: {
-                    DoubleCopyKeys()
-                }
-            )
-            .background(WindowDragArea())
+        return VStack(alignment: .leading, spacing: 17) {
+            paneHeader(.shortcut)
 
             VStack(alignment: .leading, spacing: 8) {
                 GlassLabel(l10n.quickLaunchSectionLabel)
@@ -814,8 +781,8 @@ public struct SettingsView: View {
     // MARK: - General
 
     private var generalPane: some View {
-        VStack(alignment: .leading, spacing: 22) {
-            hero(.general)
+        VStack(alignment: .leading, spacing: 17) {
+            paneHeader(.general)
 
             GlassCard {
                 GlassRow(title: l10n.appearance) {
@@ -925,7 +892,12 @@ public struct SettingsView: View {
                 }
             }
 
-            speechSection
+            DisclosureGroup(l10n.speechSectionLabel) {
+                speechSection
+            }
+            .font(.system(size: 13, weight: .medium))
+            .padding(13)
+            .glassSurface(cornerRadius: 10)
 
             updatesSection
 
@@ -1174,7 +1146,6 @@ public struct SettingsView: View {
         let speech = settingsStore.settings.speech
 
         return VStack(alignment: .leading, spacing: 8) {
-            GlassLabel(l10n.speechSectionLabel)
             GlassCard {
                 VStack(alignment: .leading, spacing: 8) {
                     GlassSegmented(
@@ -1374,10 +1345,12 @@ private struct SidebarItem: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 10) {
-                SettingsPaneBadge(pane: pane, size: 26, filled: selected)
+                SettingsPaneGlyph(pane: pane, primary: selected ? FerryTheme.accentText : Stage.textSecondary,
+                                  secondary: selected ? FerryTheme.accentText : Stage.textSecondary)
+                    .frame(width: 17, height: 17)
                 Text(pane.title(in: appLanguage))
                     .font(.system(size: 13, weight: selected ? .semibold : .medium))
-                    .foregroundStyle(selected ? Color.primary : Stage.textSecondary)
+                    .foregroundStyle(selected ? FerryTheme.accentText : .primary)
                 Spacer(minLength: 0)
                 if alert {
                     Circle()
@@ -1386,15 +1359,10 @@ private struct SidebarItem: View {
                 }
             }
             .padding(.horizontal, 8)
-            .frame(height: 36)
+            .frame(height: 40)
             .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(selected ? Stage.selectedFill : (hovering ? Stage.controlFill : .clear))
-                    .shadow(color: selected ? Stage.cardShadow : .clear, radius: 4, y: 1)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(selected ? Stage.selectedStroke : .clear, lineWidth: 1)
+                selected ? FerryTheme.accent.opacity(0.12) : (hovering ? Stage.controlHover : .clear),
+                in: RoundedRectangle(cornerRadius: 9)
             )
             .contentShape(Rectangle())
         }
@@ -1414,108 +1382,31 @@ private struct ProviderTile: View {
     let action: () -> Void
     @ViewState private var hovering = false
     @Environment(\.appLanguage) private var appLanguage
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let l10n = L10n(appLanguage)
-        let dark = colorScheme == .dark
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .top) {
-                    ProviderBrandBadge(kind: kind, size: 36)
-                    Spacer()
-                    if selected {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 16))
-                            .foregroundStyle(.white, FerryTheme.accent)
-                            .transition(.scale.combined(with: .opacity))
-                    } else {
-                        Circle()
-                            .fill(configured ? Stage.ok : Stage.controlHover)
-                            .frame(width: 7, height: 7)
-                            .padding(4)
-                            .help(configured ? l10n.keyConfigured : l10n.keyMissing)
-                    }
-                }
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(kind.shortName(in: appLanguage))
-                        .font(.system(size: 13.5, weight: .semibold))
-                        .foregroundStyle(.primary)
-                    Text(configured ? model : l10n.keyMissing)
-                        .font(.system(size: 10.5, design: configured ? .monospaced : .default))
-                        .foregroundStyle(configured ? Stage.textSecondary : Stage.textTertiary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
+            HStack(spacing: 8) {
+                ProviderBrandBadge(kind: kind, size: 25)
+                Text(kind.shortName(in: appLanguage))
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(selected ? FerryTheme.accentText : .primary)
+                    .lineLimit(1)
+                Circle()
+                    .fill(configured ? Stage.ok : Stage.controlStroke)
+                    .frame(width: 6, height: 6)
             }
-            .padding(13)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                ZStack {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(selected ? Stage.selectedFill : (hovering ? Stage.glassFillHover : Stage.glassFill))
-                    if selected {
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(FerryTheme.accent.opacity(dark ? 0.12 : 0.045))
-                    }
-                }
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(
-                        selected
-                            ? AnyShapeStyle(FerryTheme.accent)
-                            : AnyShapeStyle(Stage.glassStroke),
-                        lineWidth: selected ? 1.5 : 1
-                    )
-            )
-            .shadow(
-                color: selected
-                    ? (dark ? FerryTheme.accent.opacity(0.18) : Color.black.opacity(0.06))
-                    : Stage.cardShadow,
-                radius: selected ? 10 : 6,
-                y: selected ? 3 : 2
-            )
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .background(selected ? Stage.resultFill : (hovering ? Stage.glassFill : Stage.background),
+                        in: RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(selected ? FerryTheme.accent : Stage.hairline))
+            .help(configured ? "\(l10n.keyConfigured) · \(model)" : l10n.keyMissing)
             .contentShape(Rectangle())
         }
         .buttonStyle(PressScaleStyle())
         .onHover { hovering = $0 }
         .animation(FerryMotion.animation(FerryMotion.quick), value: hovering)
         .animation(FerryMotion.animation(FerryMotion.spring), value: selected)
-    }
-}
-
-// MARK: - ⌘C ⌘C illustration
-
-private struct DoubleCopyKeys: View {
-    var body: some View {
-        HStack(spacing: 6) {
-            Keycap(text: "⌘")
-            Keycap(text: "C")
-            Text("×2")
-                .font(.system(size: 13, weight: .bold, design: .rounded))
-                .foregroundStyle(Stage.warn)
-        }
-    }
-}
-
-private struct Keycap: View {
-    let text: String
-
-    var body: some View {
-        Text(text)
-            .font(.system(size: 15, weight: .semibold, design: .rounded))
-            .foregroundStyle(.primary)
-            .frame(width: 36, height: 34)
-            .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(Stage.selectedFill)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .strokeBorder(Stage.selectedStroke, lineWidth: 1)
-            )
-            .shadow(color: .black.opacity(0.2), radius: 0, y: 2)
     }
 }
 

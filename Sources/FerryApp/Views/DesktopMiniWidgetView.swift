@@ -1,7 +1,7 @@
 import FerryCore
 import SwiftUI
 
-/// Compact translucent floating mini-window that rests on the desktop for direct typing and instant translation.
+/// Compact floating mini-window that rests on the desktop for direct typing and instant translation.
 public struct DesktopMiniWidgetView: View {
     @Bindable public var session: TranslatorSession
     public var settingsStore: SettingsStore
@@ -11,6 +11,7 @@ public struct DesktopMiniWidgetView: View {
     public var onOpenSettings: () -> Void
     public var onClose: () -> Void
 
+    static let size = CGSize(width: 332, height: 348)
     private let focusTrigger: Int = 1
 
     public init(
@@ -42,12 +43,7 @@ public struct DesktopMiniWidgetView: View {
         VStack(spacing: 8) {
             // Draggable top bar
             HStack(spacing: 6) {
-                LucideIcon(.languages, size: 13.5)
-                    .foregroundStyle(FerryTheme.accentText)
-                Text(l10n.miniWidgetTitle)
-                    .font(.system(size: 12, weight: .semibold))
-                    .lineLimit(1)
-
+                FerryMark()
                 LanguagePickerControl(selection: $session.targetLanguage, compact: true)
 
                 Spacer()
@@ -75,12 +71,17 @@ public struct DesktopMiniWidgetView: View {
                 .help(l10n.hideMiniWidgetTooltip)
             }
 
+            .padding(.horizontal, 4)
+            .padding(.bottom, 7)
+            .background(WindowDragArea())
+            .overlay(alignment: .bottom) { Stage.hairline.frame(height: 1) }
+
             // Input box
             SmartTextView(
                 text: $session.sourceText,
                 placeholder: l10n.widgetInputPlaceholder,
                 submitOnEnter: true,
-                fontSize: 13,
+                fontSize: 14.5,
                 focusTrigger: focusTrigger,
                 preserveFormatting: settingsStore.settings.preserveFormattingEnabled,
                 onPasteContent: { captured in
@@ -90,14 +91,28 @@ public struct DesktopMiniWidgetView: View {
                     session.translate()
                 }
             )
-            .frame(height: 64)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 3)
-            .background(Color(nsColor: .textBackgroundColor).opacity(0.75), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .stroke(Color.primary.opacity(0.1), lineWidth: 1)
-            )
+            .frame(height: 85)
+            HStack(spacing: 4) {
+                SpeakButton(speechService: speechService, id: "widget-source", text: session.speakableSourceText,
+                            help: l10n.speakSource, size: 24)
+                PasteTranslationButton(session: session, preserveFormatting: settingsStore.settings.preserveFormattingEnabled)
+                if hasSource {
+                    IconButton(icon: .circleX, help: l10n.clear, size: 24) { session.clear() }
+                }
+                Spacer()
+                Text(l10n.characterCount(session.sourceText.count))
+                    .font(.system(size: 11))
+                    .foregroundStyle(Stage.textTertiary)
+                if session.isTranslating {
+                    Button(l10n.stop) { session.cancel() }
+                        .buttonStyle(GlassButtonStyle(height: 26))
+                } else {
+                    Button(l10n.runActionLabel(for: session.mode)) { session.translate() }
+                        .buttonStyle(GlassButtonStyle(kind: .glow, height: 26))
+                        .disabled(!hasSource)
+                }
+            }
+            .padding(.horizontal, 4)
 
             // Translation output
             let hasOutput = !session.translatedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -109,6 +124,15 @@ public struct DesktopMiniWidgetView: View {
                 )
             } else {
                 VStack(spacing: 0) {
+                    HStack {
+                        ResultHeading(mode: session.mode)
+                        Spacer()
+                        if session.isFromCache && hasOutput && !session.isTranslating {
+                            CachedResultBadge(compact: true)
+                        }
+                    }
+                    .padding(.horizontal, 11)
+                    .padding(.top, 9)
                     ScrollView {
                         VStack(alignment: .leading, spacing: 4) {
                             if session.translatedText.isEmpty && session.isTranslating {
@@ -128,38 +152,32 @@ public struct DesktopMiniWidgetView: View {
                             } else {
                                 StructuredResultView(
                                     text: session.translatedText,
-                                    fontSize: 13,
+                                    fontSize: 14.5,
                                     lineSpacing: 3,
                                     showRawMarkdown: session.showRawMarkdown
                                 )
                             }
                         }
-                        .padding(.horizontal, 8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 11)
                         .padding(.top, 8)
                         .padding(.bottom, 2)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                     HStack(spacing: 2) {
-                        if session.isFromCache && hasOutput && !session.isTranslating {
-                            CachedResultBadge(compact: true)
-                                .padding(.leading, 3)
-                        }
-                        if session.isModelOverridden && hasOutput && !session.isTranslating {
-                            ModelOverrideBadge(model: session.effectiveResultModel.model, compact: true)
-                                .padding(.leading, session.isFromCache ? 2 : 3)
-                        }
-                        Spacer()
                         if hasOutput && !session.isTranslating {
                             QuickModelSwitchMenu(
                                 session: session,
                                 settingsStore: settingsStore,
                                 showCompareOption: false,
+                                chipStyle: true,
                                 size: 24,
                                 onOpenSettings: onOpenSettings
                             )
                         }
-                        if (session.isFromCache || session.isModelOverridden) && hasOutput && !session.isTranslating {
+                        Spacer(minLength: 2)
+                        if hasOutput && !session.isTranslating {
                             RetranslateButton(size: 24, bypassCache: session.isFromCache) {
                                 session.retranslate(bypassCache: true)
                             }
@@ -192,7 +210,7 @@ public struct DesktopMiniWidgetView: View {
                     .padding(.bottom, 5)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .modifier(ResultSurface())
             }
 
             SpeechErrorBanner(speechService: speechService)
@@ -203,27 +221,15 @@ public struct DesktopMiniWidgetView: View {
 
                 Spacer()
 
-                if !session.sourceText.isEmpty {
-                    Button(l10n.clear) {
-                        session.clear()
-                    }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                }
+                IconButton(icon: .settings, help: l10n.settings, action: onOpenSettings)
             }
         }
-        .padding(11)
-        .frame(width: 320, height: 270)
-        .background {
-            ZStack {
-                VisualEffectBackground(material: .hudWindow, blendingMode: .behindWindow)
-                StageBackdrop(hue: .teal, opaque: false)
-            }
-        }
+        .padding(9)
+        .frame(width: Self.size.width, height: Self.size.height)
+        .background(Stage.background)
         .tint(FerryTheme.accent)
         .ferryLocalized(lang)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .onChange(of: session.targetLanguage) { _, _ in
             if hasSource {
                 session.translate()

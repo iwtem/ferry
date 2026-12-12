@@ -39,7 +39,6 @@ struct L10n: Sendable {
 
     var brandName: String { t(zh: "渡 Ferry", en: "Ferry") }
     var settingsWindowTitle: String { t(zh: "渡 Ferry 设置", en: "Ferry Settings") }
-    var miniWidgetTitle: String { t(zh: "渡 Ferry 小窗", en: "Ferry Mini") }
     var statusItemTooltip: String {
         t(zh: "渡 Ferry（左键快译，右键菜单）", en: "Ferry (Left-click: Quick Translate, Right-click: Menu)")
     }
@@ -176,32 +175,36 @@ struct L10n: Sendable {
         return t(zh: "\(name) 正在翻译…", en: "\(name) is translating…")
     }
 
-    func translatedTo(_ target: TargetLanguage) -> String {
-        let name = target.shortName(in: language)
-        return t(zh: "译为\(name)", en: "→ \(name)")
-    }
-
     func characterCount(_ count: Int) -> String {
         t(zh: "\(count) 字", en: count == 1 ? "1 char" : "\(count) chars")
     }
 
     // MARK: - Main Window
 
+    var newTranslation: String { t(zh: "新建翻译", en: "New translation") }
+    var sideBySide: String { t(zh: "左右排版", en: "Side by side") }
+    var stacked: String { t(zh: "上下排版", en: "Stack vertically") }
+    var compareTitle: String { t(zh: "双模型对比", en: "Compare") }
+    var collapseCompare: String { t(zh: "收起对比", en: "Close comparison") }
+    var backToTranslation: String { t(zh: "返回翻译", en: "Back to translation") }
+    var emptyTranslation: String { t(zh: "译文将显示在这里", en: "Translation will appear here") }
     var historyTooltip: String { t(zh: "翻译记录", en: "History") }
     var miniWidgetTooltip: String { t(zh: "桌面小窗", en: "Mini Widget") }
-    var autoDetectLanguage: String { t(zh: "自动检测语言", en: "Auto-detect") }
+    var autoDetectLanguage: String { t(zh: "自动检测", en: "Auto-detect") }
 
     func detectedSourceLanguage(_ name: String) -> String {
         t(zh: "\(name)（自动检测）", en: "\(name) (Detected)")
     }
 
-    var swapMainTooltip: String { t(zh: "把译文放回左侧，反向翻译", en: "Swap translation into source") }
+    var swapMainTooltip: String { t(zh: "把译文放回输入框，反向翻译", en: "Swap translation into source") }
     var mainInputPlaceholder: String { t(zh: "输入或粘贴文本，⌘⏎ 翻译", en: "Type or paste text, ⌘⏎ to translate") }
     var permissionNoticeText: String {
         t(zh: "划词翻译需要辅助功能权限", en: "Double ⌘C translation requires Accessibility permission")
     }
     var permissionNoticeAction: String { t(zh: "去开启", en: "Enable") }
-    var historyHeader: String { t(zh: "记录", en: "HISTORY") }
+    var clearHistory: String { t(zh: "清空记录", en: "Clear history") }
+    var today: String { t(zh: "今天", en: "Today") }
+    var yesterday: String { t(zh: "昨天", en: "Yesterday") }
     var historyEmpty: String { t(zh: "还没有记录", en: "No history yet") }
     var modelSettingsItem: String { t(zh: "模型设置…", en: "Model Settings…") }
     var switchProviderHelp: String { t(zh: "切换模型服务商", en: "Switch Model Provider") }
@@ -304,14 +307,6 @@ struct L10n: Sendable {
         }
     }
 
-    func settingsPaneTagline(_ pane: SettingsPane) -> String {
-        switch pane {
-        case .models: return t(zh: "选一个服务商，填好 Key 就能翻译", en: "Pick a provider and add your API key to start")
-        case .shortcut: return t(zh: "全局呼出窗口、双击 ⌘C 划词与截图 OCR 翻译", en: "Global window hotkeys, double ⌘C selection & screenshot OCR")
-        case .general: return t(zh: "外观、语言、朗读与数据", en: "Appearance, language, speech & data")
-        }
-    }
-
     // MARK: - Settings: Models
 
     func providerConnectionLabel(_ provider: ProviderKind) -> String {
@@ -365,7 +360,7 @@ struct L10n: Sendable {
     var resetDefaultQuickTranslateShortcutHelp: String { t(zh: "恢复默认 (⌥Space)", en: "Reset to Default (⌥Space)") }
     var mainWindowHotkeyTitle: String { t(zh: "独立大窗口", en: "Main Window") }
     var mainWindowHotkeyCaption: String {
-        t(zh: "一键打开或隐藏双栏大窗口并聚焦输入框", en: "Show or hide the full dual-pane window and focus input")
+        t(zh: "打开或隐藏主窗口并聚焦输入框", en: "Show or hide the main window and focus input")
     }
     var resetDefaultMainWindowShortcutHelp: String { t(zh: "恢复默认 (⌥⇧F)", en: "Reset to Default (⌥⇧F)") }
     var shortcutDuplicateWarning: String {

@@ -82,6 +82,9 @@ public struct SmartTextView: NSViewRepresentable {
         textView.isAutomaticQuoteSubstitutionEnabled = false
         textView.isAutomaticDashSubstitutionEnabled = false
         textView.font = NSFont.systemFont(ofSize: fontSize)
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineSpacing = fontSize * 0.24
+        textView.defaultParagraphStyle = paragraph
         textView.textColor = NSColor.labelColor
         textView.insertionPointColor = NSColor.controlAccentColor
         textView.textContainerInset = NSSize(width: 4, height: 6)
@@ -211,6 +214,14 @@ final class SubmitHandlingTextView: NSTextView {
 }
 
 public struct LanguagePickerControl: View {
+    private var resolvedName: String?
+
+    func resolvedLabel(_ name: String?) -> Self {
+        var picker = self
+        picker.resolvedName = name
+        return picker
+    }
+
     @Binding public var selection: TargetLanguage
     public var compact: Bool
     @Environment(\.appLanguage) private var appLanguage
@@ -236,21 +247,19 @@ public struct LanguagePickerControl: View {
             }
         } label: {
             HStack(spacing: 4) {
-                LucideIcon(.globe, size: 12.5)
-                    .foregroundStyle(.secondary)
-                Text(compact ? selection.shortName(in: appLanguage) : selection.displayName(in: appLanguage))
-                    .font(.system(size: 11.5, weight: .medium))
+                Text(resolvedName ?? (compact ? selection.shortName(in: appLanguage) : selection.displayName(in: appLanguage)))
+                    .font(.system(size: compact ? 12.5 : 14, weight: .medium))
                 LucideIcon(.chevronDown, size: 10.5, strokeWidth: 2.1)
                     .foregroundStyle(.secondary)
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
-            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize()
+        .help(selection.displayName(in: appLanguage))
     }
 }
 
@@ -286,7 +295,7 @@ public struct ModePickerControl: View {
                 LucideIcon(selection.lucideIcon, size: 12.5)
                     .foregroundStyle(selection.isWritingMode ? FerryTheme.accentText : .secondary)
                 Text(compact ? selection.shortName(in: appLanguage) : selection.displayName(in: appLanguage))
-                    .font(.system(size: 11.5, weight: .medium))
+                    .font(.system(size: compact ? 12.5 : 14, weight: .medium))
                     .foregroundStyle(selection.isWritingMode ? FerryTheme.accentText : .primary)
                     .lineLimit(1)
                 LucideIcon(.chevronDown, size: 10.5, strokeWidth: 2.1)
@@ -294,14 +303,6 @@ public struct ModePickerControl: View {
             }
             .padding(.horizontal, compact ? 7 : 8)
             .padding(.vertical, 4)
-            .background(
-                selection.isWritingMode ? FerryTheme.accent.opacity(0.14) : Color.primary.opacity(0.06),
-                in: RoundedRectangle(cornerRadius: 6, style: .continuous)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .strokeBorder(selection.isWritingMode ? FerryTheme.accent.opacity(0.32) : .clear, lineWidth: 1)
-            )
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
@@ -311,7 +312,7 @@ public struct ModePickerControl: View {
     }
 }
 
-/// Inline single-click pill strip for switching translation & writing modes in the Main Window.
+/// Keep all modes visible when the sidebar reduces the toolbar width.
 public struct ModePillStrip: View {
     @Binding public var selection: TranslationMode
     @Environment(\.appLanguage) private var appLanguage
@@ -321,50 +322,83 @@ public struct ModePillStrip: View {
     }
 
     public var body: some View {
-        HStack(spacing: 3) {
+        ViewThatFits(in: .horizontal) {
+            tabs(icons: true)
+            tabs(icons: false)
+            ModePickerControl(selection: $selection)
+        }
+    }
+
+    private func tabs(icons: Bool) -> some View {
+        HStack(spacing: icons ? 6 : 0) {
             ForEach(TranslationMode.allCases) { mode in
-                let isSelected = selection == mode
+                let selected = selection == mode
                 Button {
-                    withAnimation(FerryMotion.animation(FerryMotion.quick)) {
-                        selection = mode
-                    }
+                    selection = mode
                 } label: {
-                    HStack(spacing: 5) {
-                        LucideIcon(mode.lucideIcon, size: 13)
-                        Text(mode.pillTitle(in: appLanguage))
-                            .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
-                            .lineLimit(1)
-                            .fixedSize(horizontal: true, vertical: false)
+                    HStack(spacing: 6) {
+                        if icons { LucideIcon(mode.lucideIcon, size: 15) }
+                        Text(mode.shortName(in: appLanguage))
+                            .font(.system(size: icons ? 14 : 13, weight: selected ? .semibold : .medium))
                     }
-                    .foregroundStyle(isSelected ? FerryTheme.accentText : Stage.textSecondary)
-                    .padding(.horizontal, 10)
-                    .frame(height: 26)
-                    .background(
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .fill(isSelected ? FerryTheme.accent.opacity(0.15) : Color.clear)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .strokeBorder(isSelected ? FerryTheme.accent.opacity(0.35) : Color.clear, lineWidth: 1)
-                    )
+                    .foregroundStyle(selected ? FerryTheme.accentText : Stage.textSecondary)
+                    .padding(.horizontal, icons ? 10 : 7)
+                    .frame(height: MainWindowView.headerHeight)
+                    .overlay(alignment: .bottom) {
+                        if selected {
+                            Capsule().fill(FerryTheme.accent).frame(height: 2.5).padding(.horizontal, 5)
+                        }
+                    }
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .fixedSize(horizontal: true, vertical: false)
+                .accessibilityAddTraits(selected ? .isSelected : [])
                 .help("\(mode.displayName(in: appLanguage)) · \(mode.subtitle(in: appLanguage))")
             }
         }
-        .padding(3)
-        .background(Stage.controlFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(Stage.controlStroke, lineWidth: 1)
-        )
-        .fixedSize(horizontal: true, vertical: false)
+        .fixedSize()
+    }
+}
+
+struct PasteTranslationButton: View {
+    let session: TranslatorSession
+    let preserveFormatting: Bool
+    var onImage: ((CGImage) -> Void)?
+    @Environment(\.appLanguage) private var language
+
+    var body: some View {
+        IconButton(icon: .clipboardPaste, help: L10n(language).pasteAndTranslateTooltip, size: 25) {
+            if let captured = RichClipboardService.readContent(from: .general, preserveFormatting: preserveFormatting) {
+                session.translate(content: captured)
+            } else if let onImage, let image = ScreenCaptureService.imageFromPasteboard() {
+                onImage(image)
+            }
+        }
+    }
+}
+
+struct ResultHeading: View {
+    let mode: TranslationMode
+    @Environment(\.appLanguage) private var language
+
+    var body: some View {
+        HStack(spacing: 7) {
+            Image(systemName: "waveform")
+            Text(mode.isWritingMode ? mode.displayName(in: language) : L10n(language).translationPlaceholder)
+        }
+        .font(.system(size: 13.5, weight: .semibold))
+        .foregroundStyle(FerryTheme.accentText)
     }
 }
 
 public struct CopyResultButton: View {
+    private var labeled = false
+    func withLabel(_ visible: Bool = true) -> Self {
+        var button = self
+        button.labeled = visible
+        return button
+    }
+
     public let copied: Bool
     public let disabled: Bool
     public var size: CGFloat = 26
@@ -399,17 +433,20 @@ public struct CopyResultButton: View {
             ? l10n.copied
             : l10n.copyAutoTooltip(for: autoFormat, structured: isStructured && onCopyFormat != nil)
         Button(action: action) {
-            Group {
-                if copied {
-                    LucideIcon(.check, size: iconSize, strokeWidth: 2.2)
-                        .transition(.scale(scale: 0.75).combined(with: .opacity))
-                } else {
-                    LucideIcon(.copy, size: iconSize)
-                        .transition(.scale(scale: 0.85).combined(with: .opacity))
-                }
+            HStack(spacing: 6) {
+                LucideIcon(copied ? .check : .copy, size: iconSize)
+                if labeled { Text(copied ? l10n.copied : l10n.copy) }
             }
+            .font(.system(size: 12.5, weight: .medium))
+            .foregroundStyle(copied ? Stage.ok : labeled ? Color.primary : Stage.textSecondary)
+            .padding(.horizontal, labeled ? 11 : 0)
+            .frame(minWidth: size, minHeight: labeled ? 30 : size)
+            .background(labeled ? Stage.background : .clear, in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(labeled ? Stage.hairline : .clear))
+            .contentShape(Rectangle())
         }
-        .buttonStyle(HoverIconButtonStyle(isOn: copied, activeColor: Stage.ok, size: size))
+        .buttonStyle(PressScaleStyle())
+        .opacity(disabled ? 0.4 : 1)
         .disabled(disabled)
         .contextMenu {
             if isStructured, !disabled, let onCopyFormat {
@@ -507,11 +544,8 @@ public struct CachedResultBadge: View {
             Text(l10n.cachedResultBadge)
                 .font(.system(size: compact ? 10 : 10.5, weight: .medium))
         }
-        .foregroundStyle(FerryTheme.accentText)
-        .padding(.horizontal, compact ? 6 : 7)
-        .padding(.vertical, compact ? 2 : 2.5)
-        .background(FerryTheme.accent.opacity(0.12), in: Capsule())
-        .overlay(Capsule().strokeBorder(FerryTheme.accent.opacity(0.22), lineWidth: 0.75))
+        .foregroundStyle(Stage.textTertiary)
+        .padding(.horizontal, 3)
         .help(l10n.cachedResultTooltip)
         .accessibilityLabel(l10n.cachedResultTooltip)
         .fixedSize()
@@ -667,8 +701,8 @@ public struct QuickModelSwitchMenu: View {
                 HStack(spacing: 4) {
                     LucideIcon(.layers, size: 11, strokeWidth: 2.0)
                         .foregroundStyle(session.isModelOverridden ? FerryTheme.accentText : .secondary)
-                    Text(current.displayLabel(in: appLanguage))
-                        .font(.system(size: 10.5, weight: session.isModelOverridden ? .medium : .regular))
+                    Text(current.model)
+                        .font(.system(size: 11.5, weight: .medium))
                         .foregroundStyle(session.isModelOverridden ? FerryTheme.accentText : .secondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -676,17 +710,9 @@ public struct QuickModelSwitchMenu: View {
                         .foregroundStyle(.tertiary)
                 }
                 .padding(.horizontal, 7)
-                .padding(.vertical, 3)
-                .background(
-                    session.isModelOverridden ? FerryTheme.accent.opacity(0.12) : Color.primary.opacity(0.055),
-                    in: Capsule()
-                )
-                .overlay(
-                    Capsule().strokeBorder(
-                        session.isModelOverridden ? FerryTheme.accent.opacity(0.24) : Color.primary.opacity(0.09),
-                        lineWidth: 0.75
-                    )
-                )
+                .padding(.vertical, 5)
+                .background(session.isModelOverridden ? FerryTheme.accent.opacity(0.12) : Stage.glassFill,
+                            in: RoundedRectangle(cornerRadius: 7))
             } else {
                 let iconSize = max(13, (size * 0.56).rounded())
                 LucideIcon(.layers, size: iconSize)
@@ -711,6 +737,14 @@ public struct QuickModelSwitchMenu: View {
 
 /// Toggle button that opens or closes dual-model comparison with a single click.
 public struct CompareToggleButton: View {
+    private var labeled = false
+
+    func withLabel(_ visible: Bool) -> Self {
+        var button = self
+        button.labeled = visible
+        return button
+    }
+
     public var session: TranslatorSession
     public var settingsStore: SettingsStore
     public var size: CGFloat = 26
@@ -742,9 +776,19 @@ public struct CompareToggleButton: View {
         Button {
             session.toggleComparison()
         } label: {
-            LucideIcon(.columns2, size: iconSize)
+            HStack(spacing: 6) {
+                LucideIcon(.columns2, size: iconSize)
+                if labeled {
+                    Text(session.isComparing ? l10n.collapseCompare : l10n.compareTitle)
+                        .font(.system(size: 12.5, weight: .medium))
+                }
+            }
+            .foregroundStyle(session.isComparing ? FerryTheme.accentText : Stage.textSecondary)
+            .frame(minWidth: size, minHeight: size)
+            .contentShape(Rectangle())
         }
-        .buttonStyle(HoverIconButtonStyle(isOn: session.isComparing, size: size))
+        .buttonStyle(PressScaleStyle())
+        .opacity(!session.isComparing && (!hasSource || !hasAlternative) ? 0.45 : 1)
         .disabled(!session.isComparing && (!hasSource || !hasAlternative))
         .help(tooltip)
         .accessibilityLabel(tooltip)

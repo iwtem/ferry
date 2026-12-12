@@ -15,7 +15,7 @@ public struct MenuBarPopoverView: View {
     /// Reports the panel's natural height so the host window can follow the content.
     public var onHeightChange: (CGFloat) -> Void = { _ in }
 
-    static let width: CGFloat = 368
+    static let width: CGFloat = 420
     /// The translation text area fits its content between these heights, then scrolls.
     private static let outputTextMinHeight: CGFloat = 42
     private static let outputTextMaxHeight: CGFloat = 290
@@ -36,7 +36,7 @@ public struct MenuBarPopoverView: View {
     }
 
     private var showOutputActions: Bool {
-        session.errorMessage == nil && (hasResult || settingsStore.hasActiveAPIKey)
+        session.errorMessage == nil && hasResult
     }
 
     private var lang: ResolvedAppLanguage { settingsStore.resolvedLanguage }
@@ -45,11 +45,14 @@ public struct MenuBarPopoverView: View {
     public var body: some View {
         VStack(spacing: 10) {
             headerBar
+                .padding(.horizontal, 6)
+                .padding(.bottom, 8)
+                .overlay(alignment: .bottom) { Stage.hairline.frame(height: 1) }
             if let updateService {
                 UpdateBannerView(updateService: updateService, compact: true)
             }
-            inputCard
             controlRow
+            inputCard
             outputCard
             if session.isComparing {
                 comparisonCard
@@ -59,19 +62,14 @@ public struct MenuBarPopoverView: View {
                 SpeechErrorBanner(speechService: speechService)
             }
         }
-        .padding(12)
+        .padding(10)
         .frame(width: Self.width)
         .fixedSize(horizontal: false, vertical: true)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
             onHeightChange(height)
         }
-        .background {
-            ZStack {
-                VisualEffectBackground(material: .popover, blendingMode: .behindWindow)
-                StageBackdrop(hue: .teal, opaque: false)
-            }
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(Stage.background)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .tint(FerryTheme.accent)
         .ferryLocalized(lang)
         .onChange(of: session.targetLanguage) { _, _ in
@@ -99,11 +97,11 @@ public struct MenuBarPopoverView: View {
             : l10n.screenshotOCRTooltip
 
         return HStack(spacing: 2) {
-            FerryLogo(height: 16, color: FerryTheme.accentText)
+            FerryMark()
                 .padding(.trailing, 6)
 
             ModelMenu(settingsStore: settingsStore, onOpenSettings: onOpenSettings, compact: true)
-                .frame(maxWidth: 126, alignment: .leading)
+                .frame(maxWidth: 154, alignment: .leading)
 
             Spacer(minLength: 4)
 
@@ -132,7 +130,7 @@ public struct MenuBarPopoverView: View {
                 text: $session.sourceText,
                 placeholder: l10n.popoverInputPlaceholder,
                 submitOnEnter: true,
-                fontSize: 13.5,
+                fontSize: 15,
                 preserveFormatting: settingsStore.settings.preserveFormattingEnabled,
                 onPasteContent: { captured in
                     session.sourceFormat = captured.format
@@ -141,11 +139,16 @@ public struct MenuBarPopoverView: View {
                     session.translate()
                 }
             )
-            .frame(height: 56)
+            .frame(height: 78)
             .padding(.horizontal, 6)
             .padding(.top, 4)
 
             HStack(spacing: 4) {
+                if hasSource {
+                    SpeakButton(speechService: speechService, id: "popover-source", text: session.speakableSourceText,
+                                help: l10n.speakSource, size: 24)
+                }
+                PasteTranslationButton(session: session, preserveFormatting: settingsStore.settings.preserveFormattingEnabled)
                 if !session.sourceText.isEmpty {
                     Button {
                         session.clear()
@@ -168,13 +171,9 @@ public struct MenuBarPopoverView: View {
                 Spacer()
 
                 if hasSource {
-                    SpeakButton(
-                        speechService: speechService,
-                        id: "popover-source",
-                        text: session.speakableSourceText,
-                        help: l10n.speakSource,
-                        size: 24
-                    )
+                    Text(l10n.characterCount(session.sourceText.count))
+                        .font(.system(size: 11))
+                        .foregroundStyle(Stage.textTertiary)
                 }
 
                 if session.isTranslating {
@@ -186,19 +185,18 @@ public struct MenuBarPopoverView: View {
                             Text(l10n.stop)
                         }
                     }
-                    .buttonStyle(GlassButtonStyle(height: 24))
+                    .buttonStyle(GlassButtonStyle(height: 29))
                 } else {
                     Button(l10n.runActionLabel(for: session.mode)) {
                         session.translate()
                     }
-                    .buttonStyle(GlassButtonStyle(kind: .glow, hue: .teal, height: 24))
+                    .buttonStyle(GlassButtonStyle(kind: .glow, hue: .teal, height: 29))
                     .disabled(!hasSource)
                 }
             }
             .padding(.horizontal, 6)
             .padding(.bottom, 6)
         }
-        .glassSurface(cornerRadius: 12)
     }
 
     // MARK: - Controls
@@ -228,7 +226,17 @@ public struct MenuBarPopoverView: View {
     private var outputCard: some View {
         let maxHeight = session.isComparing ? Self.compareTextMaxHeight : Self.outputTextMaxHeight
         return VStack(spacing: 0) {
-            if session.isComparing {
+            if !session.isComparing {
+                HStack {
+                    ResultHeading(mode: session.mode)
+                    Spacer()
+                    if hasResult && !session.isTranslating {
+                        CompareToggleButton(session: session, settingsStore: settingsStore)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.top, 9)
+            } else {
                 HStack(spacing: 5) {
                     Circle()
                         .fill(FerryTheme.accent)
@@ -265,7 +273,7 @@ public struct MenuBarPopoverView: View {
                     } else if hasResult {
                         StructuredResultView(
                             text: session.translatedText,
-                            fontSize: 14,
+                            fontSize: 16,
                             lineSpacing: 4,
                             showRawMarkdown: session.showRawMarkdown
                         )
@@ -280,7 +288,7 @@ public struct MenuBarPopoverView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 12)
                     } else {
-                        Text(l10n.translationPlaceholder)
+                        Text(l10n.emptyTranslation)
                             .font(.system(size: 14))
                             .foregroundStyle(Stage.textTertiary)
                     }
@@ -316,11 +324,6 @@ public struct MenuBarPopoverView: View {
                             size: 24,
                             onOpenSettings: onOpenSettings
                         )
-                        CompareToggleButton(
-                            session: session,
-                            settingsStore: settingsStore,
-                            size: 24
-                        )
                     }
                     if (session.isFromCache || session.isModelOverridden) && hasResult && !session.isTranslating {
                         RetranslateButton(size: 24, bypassCache: session.isFromCache) {
@@ -350,12 +353,13 @@ public struct MenuBarPopoverView: View {
                     ) {
                         session.copyTranslation()
                     }
+                    .withLabel()
                 }
                 .padding(.horizontal, 6)
                 .padding(.bottom, 6)
             }
         }
-        .glassSurface(cornerRadius: 12, fill: FerryTheme.accent.opacity(0.07))
+        .modifier(ResultSurface())
     }
 
     private var comparisonCard: some View {
@@ -409,12 +413,12 @@ public struct MenuBarPopoverView: View {
                     } else if hasComparisonResult {
                         StructuredResultView(
                             text: session.comparisonText,
-                            fontSize: 13.5,
+                            fontSize: 15,
                             lineSpacing: 3.5,
                             showRawMarkdown: session.showRawMarkdown
                         )
                     } else {
-                        Text(l10n.translationPlaceholder)
+                        Text(l10n.emptyTranslation)
                             .font(.system(size: 13.5))
                             .foregroundStyle(Stage.textTertiary)
                     }
@@ -478,7 +482,7 @@ public struct MenuBarPopoverView: View {
             .padding(.horizontal, 6)
             .padding(.bottom, 6)
         }
-        .glassSurface(cornerRadius: 12, fill: StageHue.azure.bottom.opacity(0.065))
+        .modifier(ResultSurface())
     }
 }
 

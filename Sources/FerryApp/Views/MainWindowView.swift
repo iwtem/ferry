@@ -6,7 +6,8 @@ import SwiftUI
 @MainActor
 @Observable
 public final class MainWindowUIState {
-    public var showHistory: Bool = false
+    public var showHistory: Bool = true
+    var sideBySide = false
     public var focusTrigger: Int = 1
     /// Accumulated rotation of the swap button's arrows (animates on every swap).
     public var swapRotation: Double = 0
@@ -69,50 +70,34 @@ public struct MainWindowView: View {
     private var l10n: L10n { L10n(lang) }
 
     public var body: some View {
-        VStack(spacing: 0) {
-            header
+        HStack(spacing: 0) {
+            if uiState.showHistory {
+                historySidebar
+                    .frame(width: 214)
+                Rectangle().fill(Stage.hairline).frame(width: 1)
+            }
 
-            Rectangle().fill(Stage.hairline).frame(height: 1)
-
-            HStack(spacing: 0) {
-                VStack(spacing: 10) {
-                    modeBar
-                    languageBar
-                    HStack(spacing: 12) {
-                        sourceCard
-                        VStack(spacing: 10) {
-                            resultCard
-                            if session.isComparing {
-                                comparisonCard
-                                    .transition(.opacity.combined(with: .move(edge: .bottom)))
-                            }
-                        }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .animation(FerryMotion.animation(FerryMotion.spring), value: session.isComparing)
-                    }
-                    if let updateService {
-                        UpdateBannerView(updateService: updateService)
-                    }
-                    if settingsStore.settings.doubleCopyEnabled && !copyMonitor.isAccessibilityTrusted {
-                        permissionNotice
-                    }
-                    SpeechErrorBanner(speechService: speechService)
+            VStack(spacing: 0) {
+                header
+                Rectangle().fill(Stage.hairline).frame(height: 1)
+                languageBar
+                workspace
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 14)
+                if let updateService {
+                    UpdateBannerView(updateService: updateService)
+                        .padding(.horizontal, 14)
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 12)
-                .padding(.bottom, 16)
-                .animation(FerryMotion.animation(FerryMotion.spring), value: copyMonitor.isAccessibilityTrusted)
-
-                if uiState.showHistory {
-                    Rectangle().fill(Stage.hairline).frame(width: 1)
-                    historySidebar
-                        .frame(width: 250)
-                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                if settingsStore.settings.doubleCopyEnabled && !copyMonitor.isAccessibilityTrusted {
+                    permissionNotice
+                        .padding(.horizontal, 14)
+                        .padding(.bottom, 10)
                 }
+                SpeechErrorBanner(speechService: speechService)
             }
         }
         .frame(minWidth: 760, minHeight: 460)
-        .background(StageBackdrop(hue: .teal))
+        .background(Stage.background)
         .ignoresSafeArea(.container, edges: .top)
         .tint(FerryTheme.accent)
         .ferryLocalized(lang)
@@ -135,114 +120,153 @@ public struct MainWindowView: View {
 
     // MARK: - Header
 
-    static let headerHeight: CGFloat = 44
+    static let headerHeight: CGFloat = 55
+
+    private var workspace: some View {
+        let layout = split ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 14))
+        return layout {
+            sourceCard
+            VStack(spacing: 0) {
+                resultHeader
+                HStack(spacing: 0) {
+                    resultCard
+                    if session.isComparing {
+                        Rectangle().fill(Stage.hairline).frame(width: 1)
+                        comparisonCard
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .modifier(ResultSurface())
+        }
+    }
+
+    private var split: Bool { uiState.sideBySide && !session.isComparing }
+
+    private var sidebarButton: some View {
+        Button {
+            uiState.showHistory.toggle()
+        } label: {
+            Image(systemName: "sidebar.left")
+        }
+        .buttonStyle(HoverIconButtonStyle())
+        .help(l10n.historyTooltip)
+        .accessibilityLabel(l10n.historyTooltip)
+    }
 
     private var header: some View {
-        HStack(spacing: 8) {
-            Rectangle()
-                .fill(Stage.hairline)
-                .frame(width: 1, height: 14)
-                .padding(.trailing, 4)
-
-            FerryLogo(height: 15.5, color: FerryTheme.accentText)
-            Text(l10n.brandName)
-                .font(.system(size: 14.5, weight: .semibold, design: .rounded))
-                .foregroundStyle(.primary)
-
-            Spacer()
-
-            ModelMenu(settingsStore: settingsStore, onOpenSettings: onOpenSettings)
-                .padding(.trailing, 4)
-
-            GlassIconButton(
+        HStack(spacing: 5) {
+            if !uiState.showHistory {
+                sidebarButton
+                Button(action: newTranslation) { Image(systemName: "plus") }
+                    .buttonStyle(HoverIconButtonStyle())
+                    .keyboardShortcut("n", modifiers: .command)
+                    .help(l10n.newTranslation)
+                    .accessibilityLabel(l10n.newTranslation)
+            }
+            ModePillStrip(selection: $session.mode)
+            Spacer(minLength: 4)
+            if !session.isComparing {
+                let help = split ? l10n.stacked : l10n.sideBySide
+                Button {
+                    uiState.sideBySide.toggle()
+                } label: {
+                    Image(systemName: split ? "rectangle.split.1x2" : "rectangle.split.2x1")
+                }
+                .buttonStyle(HoverIconButtonStyle(isOn: split))
+                .help(help)
+                .accessibilityLabel(help)
+                Rectangle().fill(Stage.hairline).frame(width: 1, height: 16)
+            }
+            IconButton(
                 icon: .scanText,
                 help: settingsStore.settings.screenshotOCREnabled
                     ? l10n.screenshotOCRShortcutTooltip(settingsStore.settings.screenshotOCRShortcut.displayString)
                     : l10n.screenshotOCRTooltip,
-                action: onScreenshotOCR
+                size: 29, action: onScreenshotOCR
             )
-            GlassIconButton(icon: .history, help: l10n.historyTooltip, isOn: uiState.showHistory) {
-                withAnimation(FerryMotion.animation(FerryMotion.spring)) {
-                    uiState.showHistory.toggle()
-                }
-            }
-            GlassIconButton(icon: .pictureInPicture2, help: l10n.miniWidgetTooltip, action: onToggleDesktopWidget)
-            GlassIconButton(icon: .settings, help: l10n.settingsShortcutHelp, action: onOpenSettings)
+            IconButton(icon: .pictureInPicture2, help: l10n.miniWidgetTooltip, size: 29, action: onToggleDesktopWidget)
+            IconButton(icon: .settings, help: l10n.settingsShortcutHelp, size: 29, action: onOpenSettings)
         }
-        .padding(.leading, 84) // aligned next to the centered macOS traffic-light buttons
-        .padding(.trailing, 14)
+        .padding(.leading, uiState.showHistory ? 18 : 84)
+        .padding(.trailing, 16)
         .frame(height: Self.headerHeight)
         .background(WindowDragArea())
     }
 
-    // MARK: - Mode bar & Language bar
-
-    private var modeBar: some View {
-        HStack(spacing: 12) {
-            ModePillStrip(selection: $session.mode)
-                .layoutPriority(1)
-            Spacer(minLength: 8)
-            Text(session.mode.subtitle(in: lang))
-                .font(.system(size: 11.5))
-                .foregroundStyle(Stage.textTertiary)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .layoutPriority(-1)
-        }
-    }
-
     private var languageBar: some View {
-        HStack(spacing: 0) {
-            HStack(spacing: 6) {
-                LucideIcon(.messageSquareText, size: 13)
-                    .foregroundStyle(.secondary)
-                Text(sourceLanguageLabel)
-                    .font(.system(size: 12.5, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .contentTransition(.opacity)
-                    .animation(FerryMotion.animation(FerryMotion.quick), value: sourceLanguageLabel)
-                Spacer()
+        HStack(spacing: 6) {
+            if let detected = LanguageDetection.displayName(for: session.sourceText, in: lang) {
+                Text(detected)
+                    .font(.system(size: 14, weight: .semibold))
+                    .help(l10n.detectedSourceLanguage(detected))
+                ViewThatFits(in: .horizontal) {
+                    Text(l10n.autoDetectLanguage)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(Stage.textTertiary)
+                        .fixedSize()
+                    Color.clear.frame(width: 0, height: 0)
+                }
+                .layoutPriority(-1)
+            } else {
+                Text(l10n.autoDetectLanguage)
+                    .font(.system(size: 14, weight: .semibold))
             }
-            .padding(.leading, 4)
-            .frame(maxWidth: .infinity)
-
             Button {
                 withAnimation(FerryMotion.animation(FerryMotion.spring)) {
                     uiState.swapRotation += 180
                     session.swapWithTranslation()
                 }
             } label: {
-                LucideIcon(.arrowLeftRight, size: 14.5)
+                LucideIcon(.arrowLeftRight, size: 15)
                     .rotationEffect(.degrees(uiState.swapRotation))
             }
-            .buttonStyle(GlassIconStyle(size: 30))
+            .buttonStyle(HoverIconButtonStyle(size: 30))
             .disabled(!hasResult || session.isTranslating)
             .help(l10n.swapMainTooltip)
-            .padding(.horizontal, 6)
-
-            HStack {
-                LanguagePickerControl(selection: $session.targetLanguage)
-                if session.mode.preservesSourceLanguage(for: session.targetLanguage) {
-                    Text(l10n.keepSourceLanguageLabel)
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(.secondary)
-                } else if session.targetLanguage == .auto && (hasResult || session.isTranslating) {
-                    Text(l10n.translatedTo(session.resolvedLanguage))
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-            }
-            .frame(maxWidth: .infinity)
+            LanguagePickerControl(selection: $session.targetLanguage)
+                .resolvedLabel(autoTargetLabel)
+            Spacer(minLength: 2)
+            ModelMenu(settingsStore: settingsStore, onOpenSettings: onOpenSettings)
         }
+        .lineLimit(1)
+        .padding(.horizontal, 26)
+        .padding(.vertical, 12)
     }
 
-    /// Detected source language, e.g. "英语（自动检测）" or "English (Detected)".
-    private var sourceLanguageLabel: String {
-        guard let name = LanguageDetection.displayName(for: session.sourceText, in: lang) else {
-            return l10n.autoDetectLanguage
+    private var autoTargetLabel: String? {
+        guard session.targetLanguage == .auto else { return nil }
+        if session.mode.preservesSourceLanguage(for: session.targetLanguage) {
+            return l10n.keepSourceLanguageLabel
         }
-        return l10n.detectedSourceLanguage(name)
+        guard hasResult || session.isTranslating else { return nil }
+        return session.resolvedLanguage.displayName(in: lang)
+    }
+
+    private var resultHeader: some View {
+        HStack(spacing: 9) {
+            ResultHeading(mode: session.mode)
+            Spacer(minLength: 2)
+            if hasResult && session.hasStructuredOutput {
+                MarkdownModeToggleButton(showRawMarkdown: $session.showRawMarkdown, size: 26)
+            }
+            if hasResult && !session.isTranslating {
+                QuickModelSwitchMenu(
+                    session: session,
+                    settingsStore: settingsStore,
+                    showCompareOption: !session.isComparing,
+                    size: 26,
+                    onOpenSettings: onOpenSettings
+                )
+                CompareToggleButton(session: session, settingsStore: settingsStore)
+                    .withLabel(!split)
+                RetranslateButton(size: 26, bypassCache: session.isFromCache) {
+                    session.retranslate(bypassCache: true)
+                }
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.top, 12)
     }
 
     // MARK: - Source
@@ -253,7 +277,7 @@ public struct MainWindowView: View {
                 text: $session.sourceText,
                 placeholder: l10n.mainInputPlaceholder,
                 submitOnEnter: false,
-                fontSize: 15,
+                fontSize: 18,
                 focusTrigger: uiState.focusTrigger,
                 preserveFormatting: settingsStore.settings.preserveFormattingEnabled,
                 onPasteContent: { captured in
@@ -266,18 +290,7 @@ public struct MainWindowView: View {
             .padding(.horizontal, 8)
             .padding(.top, 6)
 
-            HStack(spacing: 8) {
-                Text(l10n.characterCount(session.sourceText.count))
-                    .font(.system(size: 11))
-                    .monospacedDigit()
-                    .foregroundStyle(.tertiary)
-
-                if session.sourceFormat == .richText && hasSource {
-                    StructuredFormatBadge(compact: true)
-                }
-
-                Spacer()
-
+            HStack(spacing: split ? 3 : 8) {
                 SpeakButton(
                     speechService: speechService,
                     id: "main-source",
@@ -285,21 +298,30 @@ public struct MainWindowView: View {
                     help: l10n.speakSource
                 )
 
-                IconButton(icon: .clipboardPaste, help: l10n.pasteAndTranslateTooltip) {
-                    if let captured = RichClipboardService.readContent(
-                        from: .general,
-                        preserveFormatting: settingsStore.settings.preserveFormattingEnabled
-                    ) {
-                        session.translate(content: captured)
-                    } else if let image = ScreenCaptureService.imageFromPasteboard() {
-                        onPasteImageOCR(image)
-                    }
-                }
+                PasteTranslationButton(
+                    session: session,
+                    preserveFormatting: settingsStore.settings.preserveFormattingEnabled,
+                    onImage: onPasteImageOCR
+                )
                 if !session.sourceText.isEmpty {
                     IconButton(icon: .circleX, help: l10n.clear) {
                         session.clear()
                     }
                 }
+
+                Spacer(minLength: 2)
+                if session.sourceFormat == .richText && hasSource && !split {
+                    StructuredFormatBadge(compact: true)
+                }
+                ViewThatFits(in: .horizontal) {
+                    Text(l10n.characterCount(session.sourceText.count)).fixedSize()
+                    Text(session.sourceText.count.formatted()).fixedSize()
+                    Color.clear.frame(width: 0, height: 0)
+                }
+                .font(.system(size: 11.5))
+                .monospacedDigit()
+                .foregroundStyle(Stage.textTertiary)
+                .layoutPriority(-1)
 
                 Group {
                     if session.isTranslating {
@@ -318,11 +340,11 @@ public struct MainWindowView: View {
                         } label: {
                             HStack(spacing: 6) {
                                 Text(l10n.runActionLabel(for: session.mode))
-                                LucideIcon(.arrowRight, size: 13, strokeWidth: 2.2)
+                                if !split { Text("⌘ ↵").font(.system(size: 11)).opacity(0.85) }
                             }
                             .padding(.horizontal, 4)
                         }
-                        .buttonStyle(GlassButtonStyle(kind: .glow, hue: .teal, height: 30))
+                        .buttonStyle(GlassButtonStyle(kind: .glow, hue: .teal, height: 33))
                         .keyboardShortcut(.return, modifiers: .command)
                         .disabled(!hasSource)
                         .help(l10n.runActionShortcutHelp(for: session.mode))
@@ -331,10 +353,9 @@ public struct MainWindowView: View {
                 .transition(.opacity.combined(with: .scale(scale: 0.9)))
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 9)
+            .padding(.bottom, 5)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .glassSurface(cornerRadius: 16)
         .animation(FerryMotion.animation(FerryMotion.quick), value: session.isTranslating)
         .animation(FerryMotion.animation(FerryMotion.quick), value: session.sourceText.isEmpty)
     }
@@ -356,8 +377,7 @@ public struct MainWindowView: View {
                     Spacer()
                 }
                 .padding(.horizontal, 14)
-                .padding(.top, 9)
-                .padding(.bottom, 4)
+                .frame(height: 36)
 
                 Rectangle().fill(Stage.hairline).frame(height: 1)
             }
@@ -397,8 +417,8 @@ public struct MainWindowView: View {
                     } else {
                         StructuredResultView(
                             text: session.translatedText,
-                            fontSize: 15,
-                            lineSpacing: 5,
+                            fontSize: session.isComparing ? 16 : 19,
+                            lineSpacing: 6,
                             showRawMarkdown: session.showRawMarkdown
                         )
                     }
@@ -412,73 +432,57 @@ public struct MainWindowView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            HStack(spacing: 8) {
-                if session.isTranslating {
-                    ProgressView().controlSize(.mini)
-                    Text(l10n.generating)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                } else if hasResult {
-                    Text(l10n.characterCount(session.translatedText.count))
-                        .font(.system(size: 11))
-                        .monospacedDigit()
-                        .foregroundStyle(.tertiary)
-                    if session.isFromCache {
-                        CachedResultBadge()
-                    }
-                    if session.isModelOverridden && !session.isComparing {
-                        ModelOverrideBadge(model: session.effectiveResultModel.model)
-                    }
-                }
-                Spacer()
-                HStack(spacing: 4) {
-                    if hasResult && !session.isTranslating {
-                        QuickModelSwitchMenu(
-                            session: session,
-                            settingsStore: settingsStore,
-                            showCompareOption: !session.isComparing,
-                            size: 26,
-                            onOpenSettings: onOpenSettings
-                        )
-                        CompareToggleButton(
-                            session: session,
-                            settingsStore: settingsStore,
-                            size: 26
-                        )
-                    }
-                    if (session.isFromCache || session.isModelOverridden) && hasResult && !session.isTranslating {
-                        RetranslateButton(size: 26, bypassCache: session.isFromCache) {
-                            session.retranslate(bypassCache: true)
-                        }
-                    }
-                    if hasResult && session.hasStructuredOutput {
-                        MarkdownModeToggleButton(showRawMarkdown: $session.showRawMarkdown, size: 26)
-                    }
-                    SpeakButton(
-                        speechService: speechService,
-                        id: "main-result",
-                        text: session.speakableTranslatedText,
-                        languageHint: session.outputLanguageHint,
-                        help: l10n.speakTranslation
-                    )
-                    CopyResultButton(
-                        copied: session.copiedRecently,
-                        disabled: !hasResult,
-                        autoFormat: session.resolvedAutoCopyFormat,
-                        isStructured: session.hasStructuredOutput,
-                        onCopyFormat: { format in
-                            session.copyTranslation(as: format)
-                        }
-                    ) {
-                        session.copyTranslation()
-                    }
-                }
+            if hasResult || session.isTranslating {
+                resultFooter
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 9)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .glassSurface(cornerRadius: 16, fill: FerryTheme.accent.opacity(0.07))
+    }
+
+    private var resultFooter: some View {
+        HStack(spacing: 8) {
+            if session.isComparing && hasResult && !session.isTranslating {
+                Button(l10n.adoptComparisonButton) { session.closeComparison() }
+                    .buttonStyle(GlassButtonStyle(height: 24))
+            }
+            if session.isTranslating {
+                ProgressView().controlSize(.mini)
+                Text(l10n.generating)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            } else if hasResult {
+                if session.isFromCache {
+                    CachedResultBadge()
+                }
+                if session.isModelOverridden && !session.isComparing {
+                    ModelOverrideBadge(model: session.effectiveResultModel.model)
+                }
+            }
+            Spacer()
+            HStack(spacing: 4) {
+                SpeakButton(
+                    speechService: speechService,
+                    id: "main-result",
+                    text: session.speakableTranslatedText,
+                    languageHint: session.outputLanguageHint,
+                    help: l10n.speakTranslation
+                )
+                CopyResultButton(
+                    copied: session.copiedRecently,
+                    disabled: !hasResult,
+                    autoFormat: session.resolvedAutoCopyFormat,
+                    isStructured: session.hasStructuredOutput,
+                    onCopyFormat: { format in
+                        session.copyTranslation(as: format)
+                    }
+                ) {
+                    session.copyTranslation()
+                }
+                .withLabel(!session.isComparing && !split)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
     }
 
     private var comparisonCard: some View {
@@ -490,15 +494,6 @@ public struct MainWindowView: View {
                     onOpenSettings: onOpenSettings
                 )
                 Spacer(minLength: 4)
-                if hasComparisonResult && !session.isComparisonTranslating {
-                    Button(l10n.adoptComparisonButton) {
-                        withAnimation(FerryMotion.animation(FerryMotion.spring)) {
-                            session.adoptComparisonResult()
-                        }
-                    }
-                    .buttonStyle(GlassButtonStyle(kind: .glass, height: 22))
-                    .help(l10n.adoptComparisonTooltip)
-                }
                 Button {
                     withAnimation(FerryMotion.animation(FerryMotion.spring)) {
                         session.closeComparison()
@@ -511,8 +506,7 @@ public struct MainWindowView: View {
                 .accessibilityLabel(l10n.closeCompareTooltip)
             }
             .padding(.horizontal, 12)
-            .padding(.top, 8)
-            .padding(.bottom, 6)
+            .frame(height: 36)
 
             Rectangle().fill(Stage.hairline).frame(height: 1)
 
@@ -534,8 +528,8 @@ public struct MainWindowView: View {
                     } else if hasComparisonResult {
                         StructuredResultView(
                             text: session.comparisonText,
-                            fontSize: 14.5,
-                            lineSpacing: 4.5,
+                            fontSize: 16,
+                            lineSpacing: 6,
                             showRawMarkdown: session.showRawMarkdown
                         )
                     } else {
@@ -558,10 +552,11 @@ public struct MainWindowView: View {
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                 } else if hasComparisonResult {
-                    Text(l10n.characterCount(session.comparisonText.count))
-                        .font(.system(size: 11))
-                        .monospacedDigit()
-                        .foregroundStyle(.tertiary)
+                    Button(l10n.adoptComparisonButton) {
+                        session.adoptComparisonResult()
+                    }
+                    .buttonStyle(GlassButtonStyle(height: 24))
+                    .help(l10n.adoptComparisonTooltip)
                     if session.isComparisonFromCache {
                         CachedResultBadge()
                     }
@@ -611,26 +606,27 @@ public struct MainWindowView: View {
             .padding(.vertical, 8)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .glassSurface(cornerRadius: 16, fill: StageHue.azure.bottom.opacity(0.065))
     }
 
     @ViewBuilder
     private var emptyResult: some View {
         if settingsStore.hasActiveAPIKey {
-            Text(l10n.translationPlaceholder)
-                .font(.system(size: 15))
-                .foregroundStyle(.tertiary)
-        } else {
-            VStack(spacing: 12) {
-                HueOrb(systemName: "key.fill", hue: .amber, size: 48)
-                    .padding(.bottom, 4)
-                Text(l10n.missingAPIKeyTitle)
-                    .font(.system(size: 15, weight: .semibold, design: .rounded))
-                Button(l10n.openSettings, action: onOpenSettings)
-                    .buttonStyle(GlassButtonStyle(kind: .glow, hue: .teal, height: 30))
+            VStack(spacing: 7) {
+                Image(systemName: "sailboat").font(.system(size: 25))
+                    .foregroundStyle(FerryTheme.accent.opacity(0.6))
+                Text(l10n.emptyTranslation)
+                    .font(.system(size: 13))
+                    .foregroundStyle(Stage.textTertiary)
             }
             .frame(maxWidth: .infinity)
-            .padding(.top, 60)
+        } else {
+            VStack(spacing: 9) {
+                Label(l10n.missingAPIKeyTitle, systemImage: "key")
+                    .font(.system(size: 14, weight: .medium))
+                Button(l10n.openSettings, action: onOpenSettings)
+                    .buttonStyle(GlassButtonStyle(kind: .glow, height: 30))
+            }
+            .frame(maxWidth: .infinity)
         }
     }
 
@@ -644,94 +640,114 @@ public struct MainWindowView: View {
             Button(l10n.permissionNoticeAction) {
                 copyMonitor.openAccessibilitySettings()
             }
-            .buttonStyle(GlassButtonStyle(kind: .glow, hue: .coral, height: 24))
+            .buttonStyle(GlassButtonStyle(height: 24))
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 7)
-        .glassSurface(cornerRadius: 12, fill: Color.orange.opacity(0.12))
+        .glassSurface(cornerRadius: 10, fill: Stage.glassFill)
         .transition(.opacity.combined(with: .move(edge: .bottom)))
     }
 
     // MARK: - History
 
-    private var historySidebar: some View {
-        VStack(spacing: 0) {
-            HStack {
-                GlassLabel(l10n.historyHeader)
-                Spacer()
-                if !settingsStore.recentRecords.isEmpty {
-                    Button(l10n.clear) {
-                        settingsStore.clearRecentRecords()
-                    }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(Stage.textSecondary)
-                }
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
+    private func newTranslation() {
+        session.closeComparison()
+        session.clear()
+        uiState.focusTrigger += 1
+    }
 
-            if settingsStore.recentRecords.isEmpty {
-                VStack(spacing: 8) {
-                    Spacer()
-                    LucideIcon(.messageSquareText, size: 24, strokeWidth: 1.6)
-                        .foregroundStyle(.tertiary)
-                    Text(l10n.historyEmpty)
-                        .font(.system(size: 12))
-                        .foregroundStyle(.tertiary)
-                    Spacer()
+    private var historySidebar: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Spacer()
+                sidebarButton
+            }
+            .frame(height: Self.headerHeight)
+            .background(WindowDragArea())
+            SidebarBrand()
+                .padding(.top, 10)
+            Button(action: newTranslation) {
+                HStack(spacing: 8) {
+                    Image(systemName: "plus")
+                    Text(l10n.newTranslation)
+                    Spacer(minLength: 0)
+                    Text("⌘N").font(.system(size: 11)).foregroundStyle(Stage.textSecondary)
                 }
-                .frame(maxWidth: .infinity)
-            } else {
-                ScrollView {
-                    LazyVStack(spacing: 8) {
-                        ForEach(settingsStore.recentRecords) { record in
-                            Button {
-                                session.loadRecord(record)
-                            } label: {
-                                VStack(alignment: .leading, spacing: 5) {
-                                    Text(MarkdownDocument.hasStructure(record.sourceText)
-                                         ? MarkdownDocument.toPlainText(record.sourceText)
-                                         : record.sourceText)
-                                        .font(.system(size: 12, weight: .medium))
-                                        .foregroundStyle(.primary)
-                                        .lineLimit(2)
-                                    Text(MarkdownDocument.hasStructure(record.translatedText)
-                                         ? MarkdownDocument.toPlainText(record.translatedText)
-                                         : record.translatedText)
-                                        .font(.system(size: 12))
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(2)
-                                    HStack(spacing: 4) {
-                                        if record.mode.isWritingMode {
-                                            Text(record.mode.shortName(in: lang))
-                                                .foregroundStyle(FerryTheme.accentText)
-                                            Text("·")
-                                        }
-                                        Text(record.mode.preservesSourceLanguage(for: record.targetLanguage)
-                                             ? l10n.keepSourceLanguageLabel
-                                             : l10n.translatedTo(record.resolvedLanguage))
-                                        Text("·")
-                                        Text(record.createdAt, format: .relative(presentation: .named))
-                                            .environment(\.locale, lang.locale)
-                                    }
-                                    .font(.system(size: 10.5))
-                                    .foregroundStyle(.tertiary)
-                                }
-                                .padding(10)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .glassSurface(cornerRadius: 11)
-                                .contentShape(Rectangle())
+                .foregroundStyle(FerryTheme.accentText)
+            }
+            .buttonStyle(GlassButtonStyle(height: 36))
+            .keyboardShortcut("n", modifiers: .command)
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 3) {
+                    if settingsStore.recentRecords.isEmpty {
+                        Text(l10n.historyEmpty)
+                            .font(.system(size: 12))
+                            .foregroundStyle(Stage.textSecondary)
+                            .padding(8)
+                    }
+                    let groups = Dictionary(grouping: settingsStore.recentRecords) {
+                        Calendar.current.startOfDay(for: $0.createdAt)
+                    }
+                    ForEach(groups.keys.sorted(by: >), id: \.self) { date in
+                        HStack {
+                            Text(historyDay(date))
+                            Spacer()
+                            if date == groups.keys.max() {
+                                Button(l10n.clearHistory) { settingsStore.clearRecentRecords() }
+                                    .buttonStyle(.plain)
+                                    .help(l10n.translationHistory)
                             }
-                            .buttonStyle(.plain)
+                        }
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Stage.textTertiary)
+                        .padding(.horizontal, 8)
+                        .padding(.top, 14)
+                        .padding(.bottom, 4)
+                        ForEach(groups[date] ?? []) { record in
+                            historyRow(record)
                         }
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.bottom, 12)
                 }
             }
+            FerryLandscape().padding(.horizontal, -13)
         }
+        .padding(.horizontal, 13)
         .background(Stage.sidebarFill)
+    }
+
+    private func historyDay(_ date: Date) -> String {
+        if Calendar.current.isDateInToday(date) { return l10n.today }
+        if Calendar.current.isDateInYesterday(date) { return l10n.yesterday }
+        return date.formatted(.dateTime.month().day().locale(lang.locale))
+    }
+
+    private func preview(_ text: String) -> String {
+        let prefix = String(text.prefix(160))
+        return MarkdownDocument.hasStructure(prefix) ? MarkdownDocument.toPlainText(prefix) : prefix
+    }
+
+    private func historyRow(_ record: TranslationRecord) -> some View {
+        let selected = session.mode == record.mode && session.sourceText == record.sourceText
+            && session.translatedText == record.translatedText
+        return Button {
+            session.loadRecord(record)
+        } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(preview(record.sourceText))
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(selected ? FerryTheme.accentText : .primary)
+                Text(preview(record.translatedText))
+                    .font(.system(size: 12))
+                    .foregroundStyle(selected ? FerryTheme.accentText : Stage.textSecondary)
+            }
+            .lineLimit(1)
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(selected ? FerryTheme.accent.opacity(0.11) : .clear, in: RoundedRectangle(cornerRadius: 9))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("\(record.mode.displayName(in: lang)) · \(record.createdAt.formatted(.relative(presentation: .named).locale(lang.locale)))")
     }
 }
 
@@ -761,27 +777,23 @@ struct ModelMenu: View {
             Button(l10n.modelSettingsItem, action: onOpenSettings)
         } label: {
             HStack(spacing: 5) {
-                Circle()
-                    .fill(settingsStore.hasActiveAPIKey ? Color.green : Color.orange)
-                    .frame(width: 6, height: 6)
-                Text(compact
-                     ? settingsStore.settings.activeProfile.effectiveModel
-                     : "\(settingsStore.settings.activeProvider.shortName(in: lang)) · \(settingsStore.settings.activeProfile.effectiveModel)")
-                    .font(.system(size: compact ? 11 : 12, weight: .medium))
+                Image(systemName: "square.3.layers.3d")
+                    .foregroundStyle(settingsStore.hasActiveAPIKey ? FerryTheme.accentText : Stage.warn)
+                Text(settingsStore.settings.activeProfile.effectiveModel)
+                    .font(.system(size: compact ? 11.5 : 12, weight: .medium))
                     .lineLimit(1)
                     .truncationMode(.middle)
                 LucideIcon(.chevronDown, size: 10.5, strokeWidth: 2.1)
                     .foregroundStyle(.secondary)
             }
             .padding(.horizontal, compact ? 9 : 11)
-            .padding(.vertical, compact ? 3 : 6)
-            .background(FerryTheme.chipFill, in: Capsule())
-            .overlay(Capsule().strokeBorder(Color.primary.opacity(0.1), lineWidth: 1))
+            .padding(.vertical, compact ? 5 : 7)
+            .background(FerryTheme.chipFill, in: RoundedRectangle(cornerRadius: 8))
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
-        .fixedSize()
+        .frame(maxWidth: compact ? 152 : 175, alignment: .trailing)
         .help(settingsStore.hasActiveAPIKey ? l10n.switchProviderHelp : l10n.missingProviderKeyHelp)
     }
 }

@@ -624,7 +624,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         )
 
         let window = AlignedChromeWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 940, height: 600),
+            contentRect: NSRect(x: 0, y: 0, width: 1000, height: 630),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
@@ -664,6 +664,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         let updateService = self.updateService
         let settingsUIState = self.settingsUIState
 
+        settingsUIState.onReturnToTranslation = { [weak self] in
+            self?.settingsWindow?.orderOut(nil)
+            self?.openMainWindow()
+        }
         let rootView = SettingsView(
             settingsStore: settingsStore,
             copyMonitor: copyMonitor,

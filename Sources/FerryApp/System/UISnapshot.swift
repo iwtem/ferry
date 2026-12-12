@@ -38,24 +38,28 @@ enum UISnapshot {
         let copyMonitor = GlobalCopyMonitor(settingsStore: store)
         let speechService = SpeechService(settingsStore: store)
 
-        let sampleSource = "Translation is the communication of the meaning of a source-language text by means of an equivalent target-language text."
-        let sampleResult = "翻译是通过意义相当的目标语言文本，传达源语言文本含义的过程。"
-        for (i, s) in [("The quick brown fox jumps over the lazy dog.", "敏捷的棕色狐狸跳过了那只懒狗。"),
-                       ("渡口的船夫每天都在等待新的旅客。", "The ferryman at the crossing waits for new travelers every day.")].enumerated() {
+        let sampleSource = "At dusk, the last ferry slipped away from the pier. One by one, lights came on in the old town across the water, their reflections trembling in the current."
+        let sampleResult = "暮色中，末班渡船悄然离岸。对岸老城的灯火次第亮起，倒映在水面上，随波轻轻摇曳。"
+        let examples: [(String, String, TargetLanguage)] = [
+            ("The quick brown fox jumps over the lazy dog.", "敏捷的棕色狐狸跳过了那只懒狗。", .zhCN),
+            ("渡口的船夫每天都在等待新的旅客。", "The ferryman at the crossing waits for new travelers every day.", .en),
+            (sampleSource, sampleResult, .zhCN)
+        ]
+        for (source, result, target) in examples {
             store.recordTranslation(TranslationRecord(
-                sourceText: s.0, translatedText: s.1,
-                targetLanguage: .auto, resolvedLanguage: i == 0 ? .zhCN : .en, provider: .deepseek, model: "deepseek-chat"
+                sourceText: source, translatedText: result,
+                targetLanguage: .auto, resolvedLanguage: target, provider: .deepseek, model: "deepseek-chat"
             ))
             let key = TranslationCacheKey(
-                sourceText: s.0,
-                resolvedTarget: i == 0 ? .zhCN : .en,
+                sourceText: source,
+                resolvedTarget: target,
                 mode: .translate,
                 provider: .deepseek,
                 model: "deepseek-chat",
                 endpoint: ProviderKind.deepseek.defaultBaseURL,
                 wordLookup: false
             )
-            store.cacheTranslation(s.1, for: key)
+            store.cacheTranslation(result, for: key)
         }
 
         func session(cached: Bool = false, comparing: Bool = false) -> TranslatorSession {
@@ -68,24 +72,37 @@ enum UISnapshot {
             if comparing {
                 session.isComparing = true
                 session.comparisonModel = ModelChoice(provider: .deepseek, model: "deepseek-reasoner")
-                session.comparisonText = "翻译是指通过语义对等的目标语言文本，准确传达源语言文本含义的过程。"
+                session.comparisonText = "黄昏时分，最后一班渡轮缓缓驶离码头。河对岸的老城亮起了万家灯火，粼粼波光中映着摇曳的灯影。"
                 session.isComparisonFromCache = false
             }
             return session
         }
 
         let mainState = MainWindowUIState()
-        mainState.showHistory = true
 
         for (appearanceName, appearance) in [("light", NSAppearance.Name.aqua), ("dark", NSAppearance.Name.darkAqua)] {
             render(
                 MainWindowView(session: session(cached: true), settingsStore: store, copyMonitor: copyMonitor, speechService: speechService, uiState: mainState,
                                onToggleDesktopWidget: {}, onOpenSettings: {}),
-                size: NSSize(width: 980, height: 560), appearance: appearance,
+                size: NSSize(width: 1000, height: 630), appearance: appearance,
                 to: outputDir.appendingPathComponent("main-\(appearanceName).png")
             )
+            render(
+                MainWindowView(session: TranslatorSession(settingsStore: store, translatorService: service),
+                               settingsStore: store, copyMonitor: copyMonitor, speechService: speechService, uiState: mainState,
+                               onToggleDesktopWidget: {}, onOpenSettings: {}),
+                size: NSSize(width: 760, height: 460), appearance: appearance,
+                to: outputDir.appendingPathComponent("main-empty-\(appearanceName).png")
+            )
+            let splitState = MainWindowUIState()
+            splitState.sideBySide = true
+            render(
+                MainWindowView(session: session(cached: true), settingsStore: store, copyMonitor: copyMonitor, speechService: speechService, uiState: splitState,
+                               onToggleDesktopWidget: {}, onOpenSettings: {}),
+                size: NSSize(width: 760, height: 460), appearance: appearance,
+                to: outputDir.appendingPathComponent("main-split-\(appearanceName).png")
+            )
             let compareMainState = MainWindowUIState()
-            compareMainState.showHistory = false
             render(
                 MainWindowView(session: session(cached: true, comparing: true), settingsStore: store, copyMonitor: copyMonitor, speechService: speechService, uiState: compareMainState,
                                onToggleDesktopWidget: {}, onOpenSettings: {}),

@@ -28,9 +28,9 @@ public struct QuickPopupView: View {
     public var onHeightChange: (CGFloat) -> Void
     public var onClose: () -> Void
 
-    static let width: CGFloat = 404
-    static let standardHeight: CGFloat = 300
-    static let compareHeight: CGFloat = 420
+    static let width: CGFloat = 420
+    static let standardHeight: CGFloat = 340
+    static let compareHeight: CGFloat = 490
 
     public init(
         session: TranslatorSession,
@@ -67,7 +67,7 @@ public struct QuickPopupView: View {
         VStack(spacing: 8) {
             // Header: drag anywhere that isn't a control to move the popup.
             HStack(spacing: 4) {
-                FerryLogo(height: 13)
+                FerryMark()
                     .padding(.trailing, 2)
 
                 ModePickerControl(selection: $session.mode, compact: true)
@@ -105,7 +105,9 @@ public struct QuickPopupView: View {
                 .buttonStyle(HoverIconButtonStyle(size: 24))
                 .help(l10n.closeEscTooltip)
             }
-            .padding(.vertical, 2)
+            .padding(.horizontal, 4)
+            .padding(.bottom, 8)
+            .overlay(alignment: .bottom) { Stage.hairline.frame(height: 1) }
             .background(WindowDragArea())
             .help(l10n.dragToMoveTooltip)
 
@@ -123,9 +125,10 @@ public struct QuickPopupView: View {
                                 : session.speakableSourceText
                                     .replacingOccurrences(of: #"\s*\n+\s*"#, with: " · ", options: .regularExpression)
                             Text(previewText)
-                                .font(.system(size: 11.5))
+                                .font(.system(size: 13.5))
+                                .lineSpacing(3)
                                 .foregroundStyle(.secondary)
-                                .lineLimit(uiState.showFullSource ? 8 : 2)
+                                .lineLimit(uiState.showFullSource ? 6 : 2)
                                 .multilineTextAlignment(.leading)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             LucideIcon(uiState.showFullSource ? .chevronUp : .chevronDown, size: 11, strokeWidth: 2.1)
@@ -145,7 +148,6 @@ public struct QuickPopupView: View {
                 }
                 .padding(.horizontal, 8)
                 .padding(.vertical, 5)
-                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
             }
 
             let hasOutput = !session.translatedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -174,7 +176,15 @@ public struct QuickPopupView: View {
                 Spacer(minLength: 0)
             } else {
                 VStack(spacing: 0) {
-                    if session.isComparing {
+                    if !session.isComparing {
+                        HStack {
+                            ResultHeading(mode: session.mode)
+                            Spacer()
+                            CompareToggleButton(session: session, settingsStore: settingsStore)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.top, 8)
+                    } else {
                         HStack(spacing: 5) {
                             Circle()
                                 .fill(FerryTheme.accent)
@@ -215,7 +225,7 @@ public struct QuickPopupView: View {
                             } else {
                                 StructuredResultView(
                                     text: session.translatedText,
-                                    fontSize: 13.5,
+                                    fontSize: session.isComparing ? 14 : 16,
                                     lineSpacing: 3.5,
                                     showRawMarkdown: session.showRawMarkdown
                                 )
@@ -260,12 +270,13 @@ public struct QuickPopupView: View {
                         ) {
                             session.copyTranslation()
                         }
+                        .withLabel()
                     }
                     .padding(.horizontal, 6)
                     .padding(.bottom, 6)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .modifier(PanelCardSurface())
+                .modifier(ResultSurface())
 
                 if session.isComparing {
                     let hasComparisonOutput = !session.comparisonText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -318,7 +329,7 @@ public struct QuickPopupView: View {
                                 } else {
                                     StructuredResultView(
                                         text: session.comparisonText,
-                                        fontSize: 13,
+                                        fontSize: 14,
                                         lineSpacing: 3,
                                         showRawMarkdown: session.showRawMarkdown
                                     )
@@ -374,11 +385,7 @@ public struct QuickPopupView: View {
                         .padding(.bottom, 5)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(StageHue.azure.bottom.opacity(0.065), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .stroke(Color.primary.opacity(0.1), lineWidth: 1)
-                    )
+                    .modifier(ResultSurface())
                 }
             }
 
@@ -396,12 +403,6 @@ public struct QuickPopupView: View {
                 .frame(maxWidth: 190, alignment: .leading)
 
                 Spacer(minLength: 4)
-
-                CompareToggleButton(
-                    session: session,
-                    settingsStore: settingsStore,
-                    size: 24
-                )
 
                 if session.isTranslating {
                     Button {
@@ -427,7 +428,7 @@ public struct QuickPopupView: View {
                             Text(l10n.replaceSelectionButton)
                         }
                     }
-                    .buttonStyle(GlassButtonStyle(kind: .glow, hue: .teal, height: 24))
+                    .buttonStyle(GlassButtonStyle(kind: .glow, hue: .teal, height: 30))
                     .keyboardShortcut(.return, modifiers: .command)
                     .disabled(!hasOutput || session.isTranslating)
                     .help(
@@ -439,15 +440,10 @@ public struct QuickPopupView: View {
         }
         .padding(12)
         .frame(width: Self.width, height: session.isComparing ? Self.compareHeight : Self.standardHeight)
-        .background {
-            ZStack {
-                VisualEffectBackground(material: .hudWindow, blendingMode: .behindWindow)
-                StageBackdrop(hue: .teal, opaque: false)
-            }
-        }
+        .background(Stage.background)
         .tint(FerryTheme.accent)
         .ferryLocalized(lang)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .onChange(of: session.targetLanguage) { _, _ in
             if !session.sourceText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 session.translate()
