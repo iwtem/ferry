@@ -69,7 +69,7 @@ public struct QuickPopupView: View {
         VStack(spacing: 8) {
             // Header: drag anywhere that isn't a control to move the popup.
             HStack(spacing: 4) {
-                Image(nsImage: MenuBarIcon.make(accessibilityDescription: l10n.brandName))
+                Image(nsImage: MenuBarIcon.make(height: 18, accessibilityDescription: l10n.brandName))
                     .foregroundStyle(FerryTheme.accent)
                 if let name = uiState.sourceAppName {
                     Text(name).font(.system(size: 12, design: .monospaced))

@@ -3,7 +3,7 @@ import AppKit
 enum MenuBarIcon {
     private static let artBox = CGRect(x: 1, y: 6, width: 36, height: 29)
 
-    static func make(height: CGFloat = 18, accessibilityDescription: String) -> NSImage {
+    static func make(height: CGFloat = 15, accessibilityDescription: String) -> NSImage {
         let scale = height / artBox.height
         let size = NSSize(width: (artBox.width * scale).rounded(.up), height: height)
 
